@@ -1,63 +1,139 @@
-package com.sit.campusevents;
+package com.sit.campusevents.models;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Event {
-    private String eventName;
-    private int eventId; // private final int eventId to make it super secure
-    private String eventDate;
-    private String eventTime;
-    private String eventVenue;
-    private int eventCapacity;
 
-    // Constructors
-    public Event(String eventName, int eventId, String eventDate, String eventTime, String eventVenue, int eventCapacity) {
-        this.eventName = eventName;
-        this.eventId = eventId;
-        this.eventDate = eventDate;
-        this.eventTime = eventTime;
-        this.eventVenue = eventVenue;
-        // Event cannot have a capacity of lessthan 1
-        if (eventCapacity < 1) {
-            throw new IllegalArgumentException("Event capacity must be at least 1."); // Event Capacity cant be less than 1, or we can use if statement in the event manager to handle this.
-        }
-        this.eventCapacity = eventCapacity;
+    private long eventId;
+    private long organizerId;
+
+    private String title;
+    private String description;
+    private String category;
+
+    private LocalDateTime startDateTime;
+    private LocalDateTime endDateTime;
+    private LocalDateTime registrationDeadline;
+
+    private int capacity;
+
+    private EventStatus eventStatus;
+
+    // IDs of the SIT locations assigned to this event
+    private List<Long> locationIds = new ArrayList<>();
+
+    public Event() {
+        this.eventStatus = EventStatus.DRAFT;
     }
 
-    // Getters and Setters
-    public String getEventName() {
-        return eventName;
+    public Event(
+            long organizerId,
+            String title,
+            String description,
+            String category,
+            LocalDateTime startDateTime,
+            LocalDateTime endDateTime,
+            LocalDateTime registrationDeadline,
+            int capacity
+    ) {
+        this.organizerId = organizerId;
+        this.title = title;
+        this.description = description;
+        this.category = category;
+        this.startDateTime = startDateTime;
+        this.endDateTime = endDateTime;
+        this.registrationDeadline = registrationDeadline;
+        this.capacity = capacity;
+        this.eventStatus = EventStatus.DRAFT;
     }
-    public void setEventName(String eventName) {
-        this.eventName = eventName;
-    }
-    public int getEventId() {
+
+    public long getEventId() {
         return eventId;
     }
-    public String getEventDate() {
-        return eventDate;
-    }
-    public void setEventDate(String eventDate) {
-        this.eventDate = eventDate;
-    }
-    public String getEventTime() {
-        return eventTime;
-    }
-    public void setEventTime(String eventTime) {
-        this.eventTime = eventTime;
-    }
-    public String getEventVenue() {
-        return eventVenue;
-    }
-    public void setEventVenue(String eventVenue) {
-        this.eventVenue = eventVenue;
-    }
-    public int getEventCapacity() {
-        return eventCapacity;
-    }
-    public void setEventCapacity(int eventCapacity) {
-        if (eventCapacity < 1) {
-            throw new IllegalArgumentException("Event Capacity cannt be less than 1.");
-        }
-        this.eventCapacity = eventCapacity;
+
+    public void setEventId(long eventId) {
+        this.eventId = eventId;
     }
 
+    public long getOrganizerId() {
+        return organizerId;
+    }
+
+    public void setOrganizerId(long organizerId) {
+        this.organizerId = organizerId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
+    public LocalDateTime getStartDateTime() {
+        return startDateTime;
+    }
+
+    public void setStartDateTime(LocalDateTime startDateTime) {
+        this.startDateTime = startDateTime;
+    }
+
+    public LocalDateTime getEndDateTime() {
+        return endDateTime;
+    }
+
+    public void setEndDateTime(LocalDateTime endDateTime) {
+        this.endDateTime = endDateTime;
+    }
+
+    public LocalDateTime getRegistrationDeadline() {
+        return registrationDeadline;
+    }
+
+    public void setRegistrationDeadline(LocalDateTime registrationDeadline) {
+        this.registrationDeadline = registrationDeadline;
+    }
+
+    public int getCapacity() {
+        return capacity;
+    }
+
+    public void setCapacity(int capacity) {
+        this.capacity = capacity;
+    }
+
+    public EventStatus getEventStatus() {
+        return eventStatus;
+    }
+
+    public void setEventStatus(EventStatus eventStatus) {
+        this.eventStatus = eventStatus;
+    }
+
+    public List<Long> getLocationIds() {
+        return locationIds;
+    }
+
+    public void setLocationIds(List<Long> locationIds) {
+        this.locationIds = new ArrayList<>(locationIds);
+    }
 }
