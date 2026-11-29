@@ -1,3 +1,4 @@
+
 package com.sit.campusevents.models;
 
 import java.time.LocalDateTime;
