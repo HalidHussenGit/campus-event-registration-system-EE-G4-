@@ -1,4 +1,7 @@
+<<<<<<< HEAD
 
+=======
+>>>>>>> d1a834f81d9dba9b23d0c0c847bf46d6813993ed
 package com.sit.campusevents.dao;
 
 import com.sit.campusevents.config.DatabaseConnection;
@@ -39,21 +42,30 @@ public class CampusLocationDAO {
                     c.location_name
                 """;
 
+<<<<<<< HEAD
         try (Connection connection =
                      DatabaseConnection.getConnection();
 
              PreparedStatement statement =
                      connection.prepareStatement(sql);
 
+=======
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+>>>>>>> d1a834f81d9dba9b23d0c0c847bf46d6813993ed
              ResultSet result = statement.executeQuery()) {
 
             while (result.next()) {
 
                 long parentId = result.getLong("parent_location_id");
 
+<<<<<<< HEAD
                 Long parentLocationId = result.wasNull()
                         ? null
                         : parentId;
+=======
+                Long parentLocationId = result.wasNull() ? null : parentId;
+>>>>>>> d1a834f81d9dba9b23d0c0c847bf46d6813993ed
 
                 CampusLocation location = new CampusLocation(
                         result.getLong("location_id"),
