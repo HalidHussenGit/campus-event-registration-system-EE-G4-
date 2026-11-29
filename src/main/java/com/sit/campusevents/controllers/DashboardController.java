@@ -1,4 +1,489 @@
+
 package com.sit.campusevents.controllers;
 
+import com.sit.campusevents.dao.DashboardDAO;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+import java.sql.SQLException;
+
 public class DashboardController {
+
+    private static final String ORANGE = "#E65B35";
+    private static final String DARK_ORANGE = "#C74726";
+    private static final String TEXT = "#292929";
+    private static final String MUTED = "#777777";
+    private static final String BORDER = "#DDDDDD";
+    private static final String BACKGROUND = "#F5F5F5";
+
+    private final BorderPane root = new BorderPane();
+    private final DashboardDAO dashboardDAO = new DashboardDAO();
+    private final long organizerId;
+
+   public DashboardController(long organizerId) {
+
+    this.organizerId = organizerId;
+
+    root.setStyle(
+            "-fx-background-color: #F5F5F5;"
+    );
+
+    root.setLeft(createSidebar());
+    root.setCenter(createDashboardContent());
+}
+
+    public Parent getView() {
+        return root;
+    }
+
+    // ADMIN SIDEBAR
+    private VBox createSidebar() {
+
+        VBox sidebar = new VBox(18);
+
+        sidebar.setPrefWidth(215);
+        sidebar.setPadding(new Insets(25, 15, 20, 15));
+
+        sidebar.setStyle(
+                "-fx-background-color: white;" +
+                "-fx-border-color: transparent " + BORDER +
+                " transparent transparent;"
+        );
+
+        Label logo = new Label("SIT EVENTS");
+        logo.setStyle(
+                "-fx-text-fill: " + ORANGE + ";" +
+                "-fx-font-size: 23px;" +
+                "-fx-font-weight: bold;"
+        );
+
+        Label subtitle = new Label(
+                "CAMPUS EVENT MANAGEMENT"
+        );
+
+        subtitle.setStyle(
+                "-fx-text-fill: " + MUTED + ";" +
+                "-fx-font-size: 10px;"
+        );
+
+        VBox branding = new VBox(5, logo, subtitle);
+
+        Region separator = new Region();
+        separator.setPrefHeight(1);
+        separator.setMaxHeight(1);
+        separator.setStyle(
+                "-fx-background-color: " + BORDER + ";"
+        );
+
+        Label menuTitle = new Label("ADMINISTRATION");
+
+        menuTitle.setStyle(
+                "-fx-text-fill: " + MUTED + ";" +
+                "-fx-font-size: 11px;" +
+                "-fx-font-weight: bold;"
+        );
+
+        VBox navigation = new VBox(5);
+
+        String[] menuItems = {
+                "Dashboard",
+                "Events",
+                "SIT Venues",
+                "Registrations",
+                "Special Guests",
+                "Attendance",
+                "Reports"
+        };
+
+        for (String item : menuItems) {
+
+            Button button = createNavigationButton(item);
+
+            navigation.getChildren().add(button);
+
+            if (item.equals("Dashboard")) {
+                button.setStyle(activeButtonStyle());
+            }
+button.setOnAction(event -> {
+
+    if (item.equals("Dashboard")) {
+
+        root.setCenter(createDashboardContent());
+
+    } else if (item.equals("Events")) {
+
+        EventController eventController =
+                new EventController(organizerId);
+
+        root.setCenter(eventController.getView());
+
+    } else {
+
+        root.setCenter(createPlaceholder(item));
+    }
+
+    for (javafx.scene.Node node : navigation.getChildren()) {
+
+        if (node instanceof Button navButton) {
+            navButton.setStyle(inactiveButtonStyle());
+        }
+    }
+
+    button.setStyle(activeButtonStyle());
+});
+        }
+
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        Label institution = new Label(
+                "Shaggar Institute of Technology"
+        );
+
+        institution.setWrapText(true);
+        institution.setStyle(
+                "-fx-text-fill: " + MUTED + ";" +
+                "-fx-font-size: 11px;"
+        );
+
+        sidebar.getChildren().addAll(
+                branding,
+                separator,
+                menuTitle,
+                navigation,
+                spacer,
+                institution
+        );
+
+        return sidebar;
+    }
+
+    private Button createNavigationButton(String text) {
+
+        Button button = new Button(text);
+
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setPrefHeight(39);
+        button.setAlignment(Pos.CENTER_LEFT);
+        button.setPadding(new Insets(9, 12, 9, 12));
+
+        button.setStyle(inactiveButtonStyle());
+
+        return button;
+    }
+
+    private String activeButtonStyle() {
+
+        return
+                "-fx-background-color: #FFF0EA;" +
+                "-fx-text-fill: " + DARK_ORANGE + ";" +
+                "-fx-font-weight: bold;" +
+                "-fx-border-color: transparent transparent transparent " +
+                ORANGE + ";" +
+                "-fx-border-width: 0 0 0 3;" +
+                "-fx-background-radius: 0;" +
+                "-fx-cursor: hand;";
+    }
+
+    private String inactiveButtonStyle() {
+
+        return
+                "-fx-background-color: transparent;" +
+                "-fx-text-fill: " + TEXT + ";" +
+                "-fx-font-size: 13px;" +
+                "-fx-border-color: transparent;" +
+                "-fx-background-radius: 0;" +
+                "-fx-cursor: hand;";
+    }
+
+    // DASHBOARD CONTENT
+    private VBox createDashboardContent() {
+
+        VBox content = new VBox(22);
+
+        content.setPadding(new Insets(30, 35, 30, 35));
+
+        Label heading = new Label("Dashboard");
+
+        heading.setStyle(
+                "-fx-font-size: 25px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + TEXT + ";"
+        );
+
+        Label description = new Label(
+                "Campus event administration and overview."
+        );
+
+        description.setStyle(
+                "-fx-font-size: 13px;" +
+                "-fx-text-fill: " + MUTED + ";"
+        );
+
+        VBox headingSection = new VBox(
+                6,
+                heading,
+                description
+        );
+
+        Label databaseStatus = new Label();
+
+        HBox headingRow = new HBox(
+                headingSection,
+                new Region(),
+                databaseStatus
+        );
+
+        HBox.setHgrow(
+                headingRow.getChildren().get(1),
+                Priority.ALWAYS
+        );
+
+        headingRow.setAlignment(Pos.CENTER_LEFT);
+
+        HBox statistics = new HBox(13);
+
+        VBox eventsPanel = new VBox(15);
+        eventsPanel.setPadding(new Insets(20));
+
+        eventsPanel.setStyle(
+                "-fx-background-color: white;" +
+                "-fx-border-color: " + BORDER + ";" +
+                "-fx-background-radius: 0;" +
+                "-fx-border-radius: 0;"
+        );
+
+        Label eventsHeading = new Label("Events Overview");
+
+        eventsHeading.setStyle(
+                "-fx-font-size: 17px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + TEXT + ";"
+        );
+
+        eventsPanel.getChildren().add(eventsHeading);
+
+        try {
+
+            DashboardDAO.DashboardStats stats =
+                    dashboardDAO.getDashboardStats();
+
+            statistics.getChildren().addAll(
+
+                    createStatCard(
+                            "Total Events",
+                            String.valueOf(stats.totalEvents()),
+                            "All registered events"
+                    ),
+
+                    createStatCard(
+                            "Published Events",
+                            String.valueOf(stats.publishedEvents()),
+                            "Currently published"
+                    ),
+
+                    createStatCard(
+                            "Registrations",
+                            String.valueOf(stats.confirmedRegistrations()),
+                            "Confirmed bookings"
+                    ),
+
+                    createStatCard(
+                            "Special Guests",
+                            String.valueOf(stats.totalGuests()),
+                            "Invited guests"
+                    )
+            );
+
+            databaseStatus.setText("Database: Connected");
+
+            databaseStatus.setStyle(
+                    "-fx-text-fill: #287343;" +
+                    "-fx-background-color: #EDF7EF;" +
+                    "-fx-border-color: #C9E4D0;" +
+                    "-fx-padding: 7 10;" +
+                    "-fx-background-radius: 0;" +
+                    "-fx-font-size: 11px;"
+            );
+
+            String eventMessage;
+
+            if (stats.totalEvents() == 0) {
+
+                eventMessage =
+                        "No events have been created yet.";
+
+            } else {
+
+                eventMessage =
+                        "There are " + stats.totalEvents()
+                        + " events in the database.";
+            }
+
+            Label emptyMessage = new Label(eventMessage);
+
+            emptyMessage.setStyle(
+                    "-fx-text-fill: " + TEXT + ";" +
+                    "-fx-font-size: 13px;"
+            );
+
+            Label hint = new Label(
+                    "Event records will appear here as they are created."
+            );
+
+            hint.setStyle(
+                    "-fx-text-fill: " + MUTED + ";" +
+                    "-fx-font-size: 12px;"
+            );
+
+            eventsPanel.getChildren().addAll(
+                    emptyMessage,
+                    hint
+            );
+
+        } catch (SQLException exception) {
+
+            databaseStatus.setText("Database: Connection Error");
+
+            databaseStatus.setStyle(
+                    "-fx-text-fill: #B42318;" +
+                    "-fx-background-color: #FEECEB;" +
+                    "-fx-padding: 7 10;" +
+                    "-fx-background-radius: 0;"
+            );
+
+            for (int i = 0; i < 4; i++) {
+
+                statistics.getChildren().add(
+                        createStatCard(
+                                "Unavailable",
+                                "--",
+                                "Database error"
+                        )
+                );
+            }
+
+            Label error = new Label(
+                    "Unable to retrieve dashboard information."
+            );
+
+            error.setStyle("-fx-text-fill: #B42318;");
+
+            eventsPanel.getChildren().add(error);
+
+            exception.printStackTrace();
+        }
+
+        content.getChildren().addAll(
+                headingRow,
+                statistics,
+                eventsPanel
+        );
+
+        return content;
+    }
+
+    // STATISTIC CARDS
+    private VBox createStatCard(
+            String title,
+            String value,
+            String description
+    ) {
+
+        VBox card = new VBox(11);
+
+        card.setPadding(new Insets(17));
+        card.setPrefHeight(125);
+        card.setMaxWidth(Double.MAX_VALUE);
+
+        card.setStyle(
+                "-fx-background-color: white;" +
+                "-fx-border-color: " + BORDER + ";" +
+                "-fx-background-radius: 0;" +
+                "-fx-border-radius: 0;"
+        );
+
+        HBox.setHgrow(card, Priority.ALWAYS);
+
+        Region accent = new Region();
+        accent.setPrefHeight(3);
+        accent.setMaxHeight(3);
+        accent.setStyle(
+                "-fx-background-color: " + ORANGE + ";"
+        );
+
+        Label titleLabel = new Label(title);
+
+        titleLabel.setStyle(
+                "-fx-text-fill: " + MUTED + ";" +
+                "-fx-font-size: 12px;"
+        );
+
+        Label valueLabel = new Label(value);
+
+        valueLabel.setStyle(
+                "-fx-text-fill: " + TEXT + ";" +
+                "-fx-font-size: 25px;" +
+                "-fx-font-weight: bold;"
+        );
+
+        Label descriptionLabel = new Label(description);
+
+        descriptionLabel.setStyle(
+                "-fx-text-fill: " + MUTED + ";" +
+                "-fx-font-size: 10px;"
+        );
+
+        card.getChildren().addAll(
+                accent,
+                titleLabel,
+                valueLabel,
+                descriptionLabel
+        );
+
+        return card;
+    }
+
+    // OTHER ADMINISTRATION PAGES
+    private VBox createPlaceholder(String module) {
+
+        VBox page = new VBox(12);
+
+        page.setPadding(new Insets(35));
+
+        Label heading = new Label(module);
+
+        heading.setStyle(
+                "-fx-font-size: 24px;" +
+                "-fx-font-weight: bold;" +
+                "-fx-text-fill: " + TEXT + ";"
+        );
+
+        Label message = new Label(
+                "The " + module
+                + " module is not implemented yet."
+        );
+
+        message.setStyle(
+                "-fx-font-size: 13px;" +
+                "-fx-text-fill: " + MUTED + ";"
+        );
+
+        page.getChildren().addAll(
+                heading,
+                message
+        );
+
+        return page;
+    }
 }
