@@ -2,13 +2,19 @@
 package com.sit.campusevents.controllers;
 
 import com.sit.campusevents.dao.DashboardDAO;
+import com.sit.campusevents.dao.DashboardDAO.DashboardEventRow;
+import com.sit.campusevents.utils.AppNavigator;
+import com.sit.campusevents.utils.UiHelper;
 
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -16,6 +22,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.sql.SQLException;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 public class DashboardController {
 
@@ -29,18 +37,23 @@ public class DashboardController {
     private final BorderPane root = new BorderPane();
     private final DashboardDAO dashboardDAO = new DashboardDAO();
     private final long organizerId;
+    private final Runnable onLogout;
 
-   public DashboardController(long organizerId) {
+    public DashboardController(long organizerId) {
+        this(organizerId, AppNavigator::logoutToLogin);
+    }
 
-    this.organizerId = organizerId;
+    public DashboardController(long organizerId, Runnable onLogout) {
+        this.organizerId = organizerId;
+        this.onLogout = onLogout;
 
-    root.setStyle(
-            "-fx-background-color: #F5F5F5;"
-    );
+        root.setStyle(
+                "-fx-background-color: #F5F5F5;"
+        );
 
-    root.setLeft(createSidebar());
-    root.setCenter(createDashboardContent());
-}
+        root.setLeft(createSidebar());
+        root.setCenter(createDashboardContent());
+    }
 
     public Parent getView() {
         return root;
@@ -116,20 +129,15 @@ public class DashboardController {
             }
 button.setOnAction(event -> {
 
-    if (item.equals("Dashboard")) {
-
-        root.setCenter(createDashboardContent());
-
-    } else if (item.equals("Events")) {
-
-        EventController eventController =
-                new EventController(organizerId);
-
-        root.setCenter(eventController.getView());
-
-    } else {
-
-        root.setCenter(createPlaceholder(item));
+    switch (item) {
+        case "Dashboard" -> root.setCenter(createDashboardContent());
+        case "Events" -> root.setCenter(new EventController(organizerId).getView());
+        case "SIT Venues" -> root.setCenter(new VenueController().getView());
+        case "Registrations" -> root.setCenter(new RegistrationController(organizerId).getView());
+        case "Special Guests" -> root.setCenter(new GuestController(organizerId).getView());
+        case "Attendance" -> root.setCenter(new AttendanceController(organizerId).getView());
+        case "Reports" -> root.setCenter(new ReportsController(organizerId).getView());
+        default -> root.setCenter(createPlaceholder(item));
     }
 
     for (javafx.scene.Node node : navigation.getChildren()) {
@@ -145,6 +153,15 @@ button.setOnAction(event -> {
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        Button logoutButton = new Button("Logout");
+        logoutButton.setMaxWidth(Double.MAX_VALUE);
+        UiHelper.styleSecondaryButton(logoutButton);
+        logoutButton.setOnAction(e -> {
+            if (onLogout != null) {
+                onLogout.run();
+            }
+        });
 
         Label institution = new Label(
                 "Shaggar Institute of Technology"
@@ -162,6 +179,7 @@ button.setOnAction(event -> {
                 menuTitle,
                 navigation,
                 spacer,
+                logoutButton,
                 institution
         );
 
@@ -276,26 +294,26 @@ button.setOnAction(event -> {
         try {
 
             DashboardDAO.DashboardStats stats =
-                    dashboardDAO.getDashboardStats();
+                    dashboardDAO.getOrganizerDashboardStats(organizerId);
 
             statistics.getChildren().addAll(
 
                     createStatCard(
                             "Total Events",
                             String.valueOf(stats.totalEvents()),
-                            "All registered events"
+                            "Managed by you"
                     ),
 
                     createStatCard(
-                            "Published Events",
-                            String.valueOf(stats.publishedEvents()),
-                            "Currently published"
+                            "Published / Upcoming",
+                            stats.publishedEvents() + " / " + stats.upcomingEvents(),
+                            "Published & upcoming"
                     ),
 
                     createStatCard(
                             "Registrations",
                             String.valueOf(stats.confirmedRegistrations()),
-                            "Confirmed bookings"
+                            "Waitlisted: " + stats.waitlistedRegistrations()
                     ),
 
                     createStatCard(
@@ -316,40 +334,52 @@ button.setOnAction(event -> {
                     "-fx-font-size: 11px;"
             );
 
-            String eventMessage;
+            List<DashboardEventRow> overviewRows =
+                    dashboardDAO.getOrganizerEventsOverview(organizerId);
 
-            if (stats.totalEvents() == 0) {
-
-                eventMessage =
-                        "No events have been created yet.";
-
+            if (overviewRows.isEmpty()) {
+                Label emptyMessage = new Label("No events have been created yet.");
+                emptyMessage.setStyle("-fx-text-fill: " + TEXT + "; -fx-font-size: 13px;");
+                Label hint = new Label("Use the Events section in the sidebar to create and publish campus events.");
+                hint.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 12px;");
+                eventsPanel.getChildren().addAll(emptyMessage, hint);
             } else {
+                DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+                TableView<DashboardEventRow> overviewTable = new TableView<>();
 
-                eventMessage =
-                        "There are " + stats.totalEvents()
-                        + " events in the database.";
+                TableColumn<DashboardEventRow, String> titleCol = new TableColumn<>("Title");
+                titleCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().title()));
+                titleCol.setPrefWidth(220);
+
+                TableColumn<DashboardEventRow, String> catCol = new TableColumn<>("Category");
+                catCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                        c.getValue().category() != null ? c.getValue().category() : "-"));
+                catCol.setPrefWidth(110);
+
+                TableColumn<DashboardEventRow, String> statusCol = new TableColumn<>("Status");
+                statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().status()));
+                statusCol.setPrefWidth(100);
+
+                TableColumn<DashboardEventRow, String> dateCol = new TableColumn<>("Start");
+                dateCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().startDateTime().format(fmt)));
+                dateCol.setPrefWidth(135);
+
+                TableColumn<DashboardEventRow, String> confCol = new TableColumn<>("Confirmed / Cap");
+                confCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                        c.getValue().confirmedCount() + " / " + c.getValue().capacity()));
+                confCol.setPrefWidth(115);
+
+                TableColumn<DashboardEventRow, String> waitCol = new TableColumn<>("Waitlist");
+                waitCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                        String.valueOf(c.getValue().waitlistedCount())));
+                waitCol.setPrefWidth(80);
+
+                overviewTable.getColumns().addAll(titleCol, catCol, statusCol, dateCol, confCol, waitCol);
+                overviewTable.setItems(FXCollections.observableArrayList(overviewRows));
+                overviewTable.setPrefHeight(260);
+
+                eventsPanel.getChildren().add(overviewTable);
             }
-
-            Label emptyMessage = new Label(eventMessage);
-
-            emptyMessage.setStyle(
-                    "-fx-text-fill: " + TEXT + ";" +
-                    "-fx-font-size: 13px;"
-            );
-
-            Label hint = new Label(
-                    "Event records will appear here as they are created."
-            );
-
-            hint.setStyle(
-                    "-fx-text-fill: " + MUTED + ";" +
-                    "-fx-font-size: 12px;"
-            );
-
-            eventsPanel.getChildren().addAll(
-                    emptyMessage,
-                    hint
-            );
 
         } catch (SQLException exception) {
 
