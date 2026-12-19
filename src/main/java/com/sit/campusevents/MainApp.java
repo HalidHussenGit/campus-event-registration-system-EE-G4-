@@ -2,6 +2,7 @@
 package com.sit.campusevents;
 
 import com.sit.campusevents.controllers.LoginController;
+import com.sit.campusevents.utils.AppNavigator;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
@@ -11,6 +12,7 @@ public class MainApp extends Application {
     @Override
     public void start(Stage primaryStage) {
 
+        AppNavigator.setPrimaryStage(primaryStage);
         LoginController loginController = new LoginController();
 
         Scene scene = new Scene(
