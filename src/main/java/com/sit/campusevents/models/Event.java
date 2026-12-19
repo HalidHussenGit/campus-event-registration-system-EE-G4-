@@ -25,6 +25,9 @@ public class Event {
     // IDs of the SIT locations assigned to this event
     private List<Long> locationIds = new ArrayList<>();
 
+    // Human-readable summary of assigned locations (loaded from campus_locations)
+    private String venueSummary;
+
     public Event() {
         this.eventStatus = EventStatus.DRAFT;
     }
@@ -136,5 +139,13 @@ public class Event {
 
     public void setLocationIds(List<Long> locationIds) {
         this.locationIds = new ArrayList<>(locationIds);
+    }
+
+    public String getVenueSummary() {
+        return venueSummary;
+    }
+
+    public void setVenueSummary(String venueSummary) {
+        this.venueSummary = venueSummary;
     }
 }
