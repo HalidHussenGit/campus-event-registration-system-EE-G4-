@@ -1,65 +1,47 @@
-package com.sit.campusevents.dao;
-
-import com.sit.campusevents.config.DatabaseConnection;
-import com.sit.campusevents.models.CampusLocation;
-
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
-
-public class CampusLocationDAO {
-
-    // Retrieve all active SIT campus locations
-    public List<CampusLocation> getAllActiveLocations()
-            throws SQLException {
-
-        List<CampusLocation> locations = new ArrayList<>();
-
+public List<String> getAllowedLocationTypes() {
+        List<String> defaults = List.of("BUILDING", "FLOOR", "ROOM", "ROOFTOP", "AREA");
         String sql = """
-                SELECT
-                    c.location_id,
-                    c.parent_location_id,
-                    c.location_name,
-                    c.location_type,
-                    p.location_name AS parent_location_name
-                FROM campus_locations c
-                LEFT JOIN campus_locations p
-                    ON c.parent_location_id = p.location_id
-                WHERE c.is_active = TRUE
-                ORDER BY
-                    COALESCE(p.location_name, c.location_name),
-                    CASE
-                        WHEN c.parent_location_id IS NULL THEN 0
-                        ELSE 1
-                    END,
-                    c.location_name
+                SELECT COLUMN_TYPE
+                FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'campus_locations'
+                  AND COLUMN_NAME = 'location_type'
                 """;
-
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet result = statement.executeQuery()) {
-
-            while (result.next()) {
-
-                long parentId = result.getLong("parent_location_id");
-
-                Long parentLocationId = result.wasNull() ? null : parentId;
-
-                CampusLocation location = new CampusLocation(
-                        result.getLong("location_id"),
-                        parentLocationId,
-                        result.getString("location_name"),
-                        result.getString("location_type"),
-                        result.getString("parent_location_name")
-                );
-
-                locations.add(location);
+             ResultSet rs = statement.executeQuery()) {
+            if (rs.next()) {
+                String colType = rs.getString("COLUMN_TYPE");
+                List<String> parsed = new ArrayList<>();
+                Matcher matcher = Pattern.compile("'([^']+)'").matcher(colType);
+                while (matcher.find()) {
+                    parsed.add(matcher.group(1));
+                }
+                if (!parsed.isEmpty()) {
+                    return parsed;
+                }
             }
+        } catch (SQLException ignored) {
+            // Fall back to baseline enum values if metadata query is unavailable
         }
+        return defaults;
+    }
 
-        return locations;
+    private CampusLocation mapLocation(ResultSet result) throws SQLException {
+        long parentId = result.getLong("parent_location_id");
+        Long parentLocationId = result.wasNull() ? null : parentId;
+        Timestamp created = result.getTimestamp("created_at");
+
+        return new CampusLocation(
+                result.getLong("location_id"),
+                parentLocationId,
+                result.getString("location_name"),
+                result.getString("location_type"),
+                result.getString("parent_location_name"),
+                result.getString("description"),
+                result.getBoolean("is_active"),
+                created == null ? null : created.toLocalDateTime(),
+                result.getString("hierarchy_path")
+        );
     }
 }
