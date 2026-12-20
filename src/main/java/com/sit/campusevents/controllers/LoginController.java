@@ -302,9 +302,11 @@ private HBox createPage(VBox form) {
                 return;
             }
 
-            boolean isAdmin = person.getRole() == UserRole.ADMIN;
+            boolean isAdmin = person.getRole() == UserRole.ADMIN
+                    || person.getRole() == UserRole.ORGANIZER;
 
             if (isAdmin != adminMode) {
+                authService.logout();
                 showAlert(
                         Alert.AlertType.ERROR,
                         adminMode
@@ -315,14 +317,30 @@ private HBox createPage(VBox form) {
             }
 
             if (isAdmin) {
-               DashboardController dashboard =
-        new DashboardController(person.getUserId());
-
+                DashboardController dashboard = new DashboardController(
+                        person.getUserId(),
+                        () -> {
+                            authService.logout();
+                            showLogin(false);
+                        }
+                );
                 root.getChildren().setAll(dashboard.getView());
             } else {
-                showUserHome(person);
+                StudentPortalController studentPortal = new StudentPortalController(
+                        person,
+                        () -> {
+                            authService.logout();
+                            showLogin(false);
+                        }
+                );
+                root.getChildren().setAll(studentPortal.getView());
             }
 
+        } catch (IllegalStateException ex) {
+            showAlert(
+                    Alert.AlertType.ERROR,
+                    ex.getMessage()
+            );
         } catch (SQLException ex) {
             showAlert(
                     Alert.AlertType.ERROR,
@@ -331,42 +349,13 @@ private HBox createPage(VBox form) {
         }
     }
 
-    // TEMPORARY USER HOME
-    private void showUserHome(Person person) {
-
-        VBox page = new VBox(15);
-        page.setAlignment(Pos.CENTER);
-        page.setPadding(new Insets(40));
-
-        Label heading = new Label(
-                "Welcome, " + person.getFullName()
-        );
-        heading.setStyle(
-                "-fx-font-size: 27px;" +
-                "-fx-font-weight: bold;" +
-                "-fx-text-fill: " + TEXT + ";"
-        );
-
-        Label message = new Label(
-                "Your account is ready. User event features " +
-                "are currently under development."
-        );
-
-        Button logout = new Button("Logout");
-        logout.setStyle(secondaryButtonStyle());
-        logout.setOnAction(e -> showLogin(false));
-
-        page.getChildren().addAll(heading, message, logout);
-
-        root.getChildren().setAll(page);
-    }
-
     private void showGuestNotice() {
-        showAlert(
-                Alert.AlertType.INFORMATION,
-                "Guest event browsing and ticket booking " +
-                "will be implemented in the next module."
+        authService.logout();
+        StudentPortalController guestPortal = new StudentPortalController(
+                null,
+                () -> showLogin(false)
         );
+        root.getChildren().setAll(guestPortal.getView());
     }
 
     // UI HELPERS
