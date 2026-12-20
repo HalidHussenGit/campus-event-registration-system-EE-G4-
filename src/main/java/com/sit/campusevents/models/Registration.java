@@ -1,41 +1,52 @@
+
 package com.sit.campusevents.models;
 
 import java.time.LocalDateTime;
 
 public class Registration {
 
-    private int registrationId;
-    private int studentId;
-    private int eventId;
-    private int ticketTypeId;
+    private long registrationId;
+    private Long userId;
+    private long eventId;
+    private long ticketTypeId;
     private RegistrationStatus registrationStatus;
     private LocalDateTime registeredAt;
+    private String attendeeName;
+    private String attendeeEmail;
+    private String attendeePhone;
+    private String bookingReference;
 
-    public Registration(int registrationId, int studentId, int eventId,
-                        int ticketTypeId, RegistrationStatus registrationStatus,
-                        LocalDateTime registeredAt) {
+    public Registration(long registrationId, Long userId, long eventId,
+                        long ticketTypeId, RegistrationStatus registrationStatus,
+                        LocalDateTime registeredAt, String attendeeName,
+                        String attendeeEmail, String attendeePhone,
+                        String bookingReference) {
 
         this.registrationId = registrationId;
-        this.studentId = studentId;
+        this.userId = userId;
         this.eventId = eventId;
         this.ticketTypeId = ticketTypeId;
         this.registrationStatus = registrationStatus;
         this.registeredAt = registeredAt;
+        this.attendeeName = attendeeName;
+        this.attendeeEmail = attendeeEmail;
+        this.attendeePhone = attendeePhone;
+        this.bookingReference = bookingReference;
     }
 
-    public int getRegistrationId() {
+    public long getRegistrationId() {
         return registrationId;
     }
 
-    public int getStudentId() {
-        return studentId;
+    public Long getUserId() {
+        return userId;
     }
 
-    public int getEventId() {
+    public long getEventId() {
         return eventId;
     }
 
-    public int getTicketTypeId() {
+    public long getTicketTypeId() {
         return ticketTypeId;
     }
 
@@ -45,6 +56,22 @@ public class Registration {
 
     public LocalDateTime getRegisteredAt() {
         return registeredAt;
+    }
+
+    public String getAttendeeName() {
+        return attendeeName;
+    }
+
+    public String getAttendeeEmail() {
+        return attendeeEmail;
+    }
+
+    public String getAttendeePhone() {
+        return attendeePhone;
+    }
+
+    public String getBookingReference() {
+        return bookingReference;
     }
 
     public void setRegistrationStatus(RegistrationStatus registrationStatus) {

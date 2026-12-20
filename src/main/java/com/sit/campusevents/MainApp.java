@@ -1,9 +1,9 @@
+
 package com.sit.campusevents;
 
+import com.sit.campusevents.controllers.LoginController;
 import javafx.application.Application;
 import javafx.scene.Scene;
-import javafx.scene.control.Label;
-import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 public class MainApp extends Application {
@@ -11,19 +11,23 @@ public class MainApp extends Application {
     @Override
     public void start(Stage primaryStage) {
 
-        Label message = new Label("Campus Event Registration System");
+        LoginController loginController = new LoginController();
 
-        message.setStyle(
-            "-fx-font-size: 24px;" +
-            "-fx-font-weight: bold;"
+        Scene scene = new Scene(
+                loginController.getView(),
+                1200,
+                780
         );
 
-        StackPane root = new StackPane(message);
+        primaryStage.setTitle(
+                "SIT Events | Shaggar Institute of Technology"
+        );
 
-        Scene scene = new Scene(root, 900, 600);
+        primaryStage.setMinWidth(1000);
+        primaryStage.setMinHeight(680);
 
-        primaryStage.setTitle("Campus Event Registration System");
         primaryStage.setScene(scene);
+        primaryStage.centerOnScreen();
         primaryStage.show();
     }
 

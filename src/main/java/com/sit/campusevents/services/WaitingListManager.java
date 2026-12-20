@@ -1,3 +1,4 @@
+
 package com.sit.campusevents.services;
 
 import java.util.List;
@@ -13,8 +14,8 @@ public class WaitingListManager {
         this.registrationManager = registrationManager;
     }
 
-    // Cancels a registration and promotes the next student if necessary
-    public boolean cancelRegistration(int registrationId) {
+    // Cancels a registration and promotes the next attendee if necessary
+    public boolean cancelRegistration(long registrationId) {
 
         Registration registration =
                 registrationManager.getRegistrationById(registrationId);
@@ -40,8 +41,8 @@ public class WaitingListManager {
         return cancelled;
     }
 
-    // Promotes the earliest student on the waiting list
-    public boolean promoteNextWaitlisted(int eventId, int ticketTypeId) {
+    // Promotes the earliest attendee on the waiting list
+    public boolean promoteNextWaitlisted(long eventId, long ticketTypeId) {
 
         List<Registration> registrations =
                 registrationManager.getAllRegistrations();
@@ -65,13 +66,13 @@ public class WaitingListManager {
         }
 
         if (firstWaitlisted == null) {
-            System.out.println("No students are waiting.");
+            System.out.println("No attendees are waiting.");
             return false;
         }
 
         firstWaitlisted.setRegistrationStatus(RegistrationStatus.CONFIRMED);
 
-        System.out.println("Student promoted from waiting list.");
+        System.out.println("Attendee promoted from waiting list.");
 
         return true;
     }
