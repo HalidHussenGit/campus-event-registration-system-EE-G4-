@@ -18,16 +18,25 @@ public class Guest {
         DECLINED
     }
 
+    public enum GuestAttendanceStatus {
+        NOT_MARKED,
+        PRESENT,
+        ABSENT
+    }
+
     private long guestId;
     private long eventId;
+    private String eventTitle;
     private String fullName;
     private String email;
     private String phoneNumber;
     private String organization;
     private GuestType guestType;
     private InvitationStatus invitationStatus;
+    private GuestAttendanceStatus attendanceStatus;
+    private long invitedBy;
+    private String invitedByName;
     private LocalDateTime invitedAt;
-    private boolean attended;
 
     public Guest(long eventId, String fullName, String email,
                  String phoneNumber, String organization,
@@ -46,40 +55,67 @@ public class Guest {
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.organization = organization;
-        this.guestType = guestType;
+        this.guestType = guestType != null ? guestType : GuestType.OTHER;
         this.invitationStatus = InvitationStatus.INVITED;
+        this.attendanceStatus = GuestAttendanceStatus.NOT_MARKED;
         this.invitedAt = LocalDateTime.now();
-        this.attended = false;
+    }
+
+    public Guest(
+            long guestId,
+            long eventId,
+            String eventTitle,
+            String fullName,
+            String email,
+            String phoneNumber,
+            String organization,
+            GuestType guestType,
+            InvitationStatus invitationStatus,
+            GuestAttendanceStatus attendanceStatus,
+            long invitedBy,
+            String invitedByName,
+            LocalDateTime invitedAt
+    ) {
+        this.guestId = guestId;
+        this.eventId = eventId;
+        this.eventTitle = eventTitle;
+        this.fullName = fullName;
+        this.email = email;
+        this.phoneNumber = phoneNumber;
+        this.organization = organization;
+        this.guestType = guestType;
+        this.invitationStatus = invitationStatus;
+        this.attendanceStatus = attendanceStatus;
+        this.invitedBy = invitedBy;
+        this.invitedByName = invitedByName;
+        this.invitedAt = invitedAt;
     }
 
     public void confirmInvitation() {
         if (invitationStatus == InvitationStatus.DECLINED) {
             throw new IllegalStateException(
-                "A declined invitation cannot be confirmed"
+                    "A declined invitation cannot be confirmed"
             );
         }
-
         invitationStatus = InvitationStatus.CONFIRMED;
     }
 
     public void declineInvitation() {
-        if (attended) {
+        if (attendanceStatus == GuestAttendanceStatus.PRESENT) {
             throw new IllegalStateException(
-                "An attending guest cannot decline the invitation"
+                    "An attending guest cannot decline the invitation"
             );
         }
-
         invitationStatus = InvitationStatus.DECLINED;
     }
 
     public void markAttendance() {
         if (invitationStatus != InvitationStatus.CONFIRMED) {
             throw new IllegalStateException(
-                "Only confirmed guests can be marked present"
+                    "Only confirmed guests can be marked present"
             );
         }
-
-        attended = true;
+        attendanceStatus = GuestAttendanceStatus.PRESENT;
     }
 
     public boolean isConfirmed() {
@@ -87,7 +123,7 @@ public class Guest {
     }
 
     public boolean hasAttended() {
-        return attended;
+        return attendanceStatus == GuestAttendanceStatus.PRESENT;
     }
 
     public long getGuestId() {
@@ -102,31 +138,95 @@ public class Guest {
         return eventId;
     }
 
+    public void setEventId(long eventId) {
+        this.eventId = eventId;
+    }
+
+    public String getEventTitle() {
+        return eventTitle;
+    }
+
+    public void setEventTitle(String eventTitle) {
+        this.eventTitle = eventTitle;
+    }
+
     public String getFullName() {
         return fullName;
+    }
+
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
     }
 
     public String getEmail() {
         return email;
     }
 
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
     public String getPhoneNumber() {
         return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
     }
 
     public String getOrganization() {
         return organization;
     }
 
+    public void setOrganization(String organization) {
+        this.organization = organization;
+    }
+
     public GuestType getGuestType() {
         return guestType;
+    }
+
+    public void setGuestType(GuestType guestType) {
+        this.guestType = guestType;
     }
 
     public InvitationStatus getInvitationStatus() {
         return invitationStatus;
     }
 
+    public void setInvitationStatus(InvitationStatus invitationStatus) {
+        this.invitationStatus = invitationStatus;
+    }
+
+    public GuestAttendanceStatus getAttendanceStatus() {
+        return attendanceStatus;
+    }
+
+    public void setAttendanceStatus(GuestAttendanceStatus attendanceStatus) {
+        this.attendanceStatus = attendanceStatus;
+    }
+
+    public long getInvitedBy() {
+        return invitedBy;
+    }
+
+    public void setInvitedBy(long invitedBy) {
+        this.invitedBy = invitedBy;
+    }
+
+    public String getInvitedByName() {
+        return invitedByName;
+    }
+
+    public void setInvitedByName(String invitedByName) {
+        this.invitedByName = invitedByName;
+    }
+
     public LocalDateTime getInvitedAt() {
         return invitedAt;
+    }
+
+    public void setInvitedAt(LocalDateTime invitedAt) {
+        this.invitedAt = invitedAt;
     }
 }
