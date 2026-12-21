@@ -1,36 +1,70 @@
-
 package com.sit.campusevents.services;
 
+import com.sit.campusevents.dao.AttendanceDAO;
 import com.sit.campusevents.models.Attendance;
 import com.sit.campusevents.models.AttendanceStatus;
+import com.sit.campusevents.models.Person;
 
+import java.sql.SQLException;
 import java.util.List;
 
 public class AttendanceManager {
 
-    // Records a new attendance record
-    public void recordAttendance(Attendance attendance) {
-        // Implementation will be added in Milestone 2
-        throw new UnsupportedOperationException("Not implemented yet");
+    private final AttendanceDAO attendanceDAO = new AttendanceDAO();
+
+    public void recordAttendance(Attendance attendance) throws SQLException {
+        SessionManager.requireOrganizer();
+        if (attendance == null) {
+            throw new IllegalArgumentException("Attendance record is required.");
+        }
+        markAttendance(
+                attendance.getRegistrationId(),
+                attendance.getAttendanceStatus(),
+                attendance.getRecordedBy() > 0
+                        ? attendance.getRecordedBy()
+                        : SessionManager.requireOrganizer().getUserId()
+        );
     }
 
-    // Marks a student's attendance as PRESENT or ABSENT
-    public void markAttendance(long registrationId,
-                               AttendanceStatus status,
-                               long recordedBy) {
-        // Implementation will be added in Milestone 2
-        throw new UnsupportedOperationException("Not implemented yet");
+    public Attendance markAttendance(
+            long registrationId,
+            AttendanceStatus status,
+            long recordedBy
+    ) throws SQLException {
+        Person organizer = SessionManager.requireOrganizer();
+        if (registrationId <= 0) {
+            throw new IllegalArgumentException("Valid registration ID is required.");
+        }
+        if (status == null) {
+            throw new IllegalArgumentException("Attendance status is required.");
+        }
+        long markerId = recordedBy > 0 ? recordedBy : organizer.getUserId();
+        return attendanceDAO.upsertAttendance(registrationId, status, markerId);
     }
 
-    // Retrieves all attendance records for a particular event
-    public List<Attendance> getEventAttendance(long eventId) {
-        // Implementation will be added in Milestone 2
-        throw new UnsupportedOperationException("Not implemented yet");
+    public List<Attendance> getEventAttendance(long eventId) throws SQLException {
+        SessionManager.requireOrganizer();
+        if (eventId <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
+        return attendanceDAO.getEventAttendance(eventId);
     }
 
-    // Checks whether a student has an eligible registration for an event
-    public boolean hasEligibleRegistration(long studentId, long eventId) {
-        // Implementation will be added in Milestone 2
-        throw new UnsupportedOperationException("Not implemented yet");
+    public List<AttendanceDAO.AttendeeAttendanceRow> getConfirmedAttendeesForEvent(
+            long eventId,
+            String searchQuery
+    ) throws SQLException {
+        SessionManager.requireOrganizer();
+        if (eventId <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
+        return attendanceDAO.getConfirmedAttendeesForEvent(eventId, searchQuery);
+    }
+
+    public boolean hasEligibleRegistration(long studentId, long eventId) throws SQLException {
+        if (studentId <= 0 || eventId <= 0) {
+            return false;
+        }
+        return attendanceDAO.hasEligibleRegistration(studentId, eventId);
     }
 }
