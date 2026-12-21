@@ -1,5 +1,3 @@
-
-
 package com.sit.campusevents.dao;
 
 import com.sit.campusevents.config.DatabaseConnection;
