@@ -114,12 +114,21 @@ public void saveAdmin(Organizer organizer) throws SQLException {
 }
     // Find an active account using its email
     public Person findByEmail(String email) throws SQLException {
+        Person person = findByEmailIncludingStatus(email);
+        if (person == null || !"ACTIVE".equalsIgnoreCase(person.getAccountStatus())) {
+            return null;
+        }
+        return person;
+    }
+
+    // Find an account using its email regardless of status (for explicit inactive rejection)
+    public Person findByEmailIncludingStatus(String email) throws SQLException {
 
         String sql = """
                 SELECT user_id, full_name, email, password_hash,
                        role, institutional_id, department, account_status
                 FROM users
-                WHERE email = ? AND account_status = 'ACTIVE'
+                WHERE email = ?
                 """;
 
         try (Connection connection = DatabaseConnection.getConnection();
@@ -128,33 +137,57 @@ public void saveAdmin(Organizer organizer) throws SQLException {
             statement.setString(1, email);
 
             try (ResultSet result = statement.executeQuery()) {
-
                 if (!result.next()) {
                     return null;
                 }
-
-                UserRole role = UserRole.valueOf(result.getString("role"));
-
-                Person person;
-
-                if (role == UserRole.USER || role == UserRole.STUDENT) {
-                    person = new Student();
-                } else {
-                    person = new Organizer();
-                }
-
-                person.setUserId(result.getLong("user_id"));
-                person.setFullName(result.getString("full_name"));
-                person.setEmail(result.getString("email"));
-                person.setPasswordHash(result.getString("password_hash"));
-                person.setRole(role);
-                person.setInstitutionalId(
-                        result.getString("institutional_id"));
-                person.setDepartment(result.getString("department"));
-                person.setAccountStatus(result.getString("account_status"));
-
-                return person;
+                return mapPerson(result);
             }
         }
+    }
+
+    public Person findById(long userId) throws SQLException {
+
+        String sql = """
+                SELECT user_id, full_name, email, password_hash,
+                       role, institutional_id, department, account_status
+                FROM users
+                WHERE user_id = ?
+                """;
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, userId);
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return null;
+                }
+                return mapPerson(result);
+            }
+        }
+    }
+
+    private Person mapPerson(ResultSet result) throws SQLException {
+        UserRole role = UserRole.valueOf(result.getString("role"));
+
+        Person person;
+
+        if (role == UserRole.USER || role == UserRole.STUDENT) {
+            person = new Student();
+        } else {
+            person = new Organizer();
+        }
+
+        person.setUserId(result.getLong("user_id"));
+        person.setFullName(result.getString("full_name"));
+        person.setEmail(result.getString("email"));
+        person.setPasswordHash(result.getString("password_hash"));
+        person.setRole(role);
+        person.setInstitutionalId(result.getString("institutional_id"));
+        person.setDepartment(result.getString("department"));
+        person.setAccountStatus(result.getString("account_status"));
+
+        return person;
     }
 }
