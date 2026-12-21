@@ -30,9 +30,9 @@ public class AuthService {
             throw new IllegalArgumentException("Enter a valid email address.");
         }
 
-        if (password == null || password.length() < 6) {
+        if (password == null || password.isBlank() || password.length() < 6) {
             throw new IllegalArgumentException(
-                    "Password must contain at least 6 characters."
+                    "Password must contain at least 6 non-blank characters."
             );
         }
 
@@ -123,11 +123,11 @@ public Organizer createAdmin(
     ) throws SQLException {
 
         if (email == null || password == null
-                || email.trim().isEmpty()) {
+                || email.trim().isEmpty() || password.isEmpty()) {
             return null;
         }
 
-        Person person = userDAO.findByEmail(
+        Person person = userDAO.findByEmailIncludingStatus(
                 email.trim().toLowerCase()
         );
 
@@ -143,10 +143,25 @@ public Organizer createAdmin(
                     person.getPasswordHash()
             );
 
-            return valid ? person : null;
+            if (!valid) {
+                return null;
+            }
+
+            if (!"ACTIVE".equalsIgnoreCase(person.getAccountStatus())) {
+                throw new IllegalStateException(
+                        "Your account is inactive. Please contact an administrator."
+                );
+            }
+
+            SessionManager.setCurrentUser(person);
+            return person;
 
         } finally {
             Arrays.fill(passwordCharacters, '\0');
         }
+    }
+
+    public void logout() {
+        SessionManager.clearSession();
     }
 }
