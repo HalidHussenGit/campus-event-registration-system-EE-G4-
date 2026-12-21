@@ -1,79 +1,53 @@
-
 package com.sit.campusevents.services;
 
-import java.util.List;
-
+import com.sit.campusevents.dao.RegistrationDAO;
+import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.Registration;
-import com.sit.campusevents.models.RegistrationStatus;
 
+import java.sql.SQLException;
+
+/**
+ * Coordinates cancellation and transactional FIFO waitlist promotion.
+ */
 public class WaitingListManager {
 
-    private RegistrationManager registrationManager;
+    private final RegistrationDAO registrationDAO = new RegistrationDAO();
 
-    public WaitingListManager(RegistrationManager registrationManager) {
-        this.registrationManager = registrationManager;
+    public WaitingListManager() {
     }
 
-    // Cancels a registration and promotes the next attendee if necessary
-    public boolean cancelRegistration(long registrationId) {
-
-        Registration registration =
-                registrationManager.getRegistrationById(registrationId);
-
-        if (registration == null) {
-            System.out.println("Registration not found.");
-            return false;
-        }
-
-        boolean wasConfirmed =
-                registration.getRegistrationStatus() == RegistrationStatus.CONFIRMED;
-
-        boolean cancelled =
-                registrationManager.cancelRegistration(registrationId);
-
-        if (cancelled && wasConfirmed) {
-            promoteNextWaitlisted(
-                    registration.getEventId(),
-                    registration.getTicketTypeId()
-            );
-        }
-
-        return cancelled;
+    public WaitingListManager(RegistrationManager ignored) {
     }
 
-    // Promotes the earliest attendee on the waiting list
-    public boolean promoteNextWaitlisted(long eventId, long ticketTypeId) {
-
-        List<Registration> registrations =
-                registrationManager.getAllRegistrations();
-
-        Registration firstWaitlisted = null;
-
-        for (Registration registration : registrations) {
-
-            if (registration.getEventId() == eventId
-                    && registration.getTicketTypeId() == ticketTypeId
-                    && registration.getRegistrationStatus()
-                    == RegistrationStatus.WAITLISTED) {
-
-                if (firstWaitlisted == null
-                        || registration.getRegisteredAt().isBefore(
-                                firstWaitlisted.getRegisteredAt())) {
-
-                    firstWaitlisted = registration;
-                }
-            }
-        }
-
-        if (firstWaitlisted == null) {
-            System.out.println("No attendees are waiting.");
+    public boolean cancelRegistration(long registrationId) throws SQLException {
+        Person current = SessionManager.requireLoggedIn();
+        Registration existing = registrationDAO.getRegistrationById(registrationId);
+        if (existing == null) {
             return false;
         }
+        boolean isOwner = existing.getUserId() != null && existing.getUserId() == current.getUserId();
+        if (!isOwner && !SessionManager.isOrganizer()) {
+            throw new SecurityException("You can only cancel your own registrations.");
+        }
+        RegistrationDAO.CancelResult result = registrationDAO.cancelAndPromoteTransactional(registrationId);
+        return result.cancelled();
+    }
 
-        firstWaitlisted.setRegistrationStatus(RegistrationStatus.CONFIRMED);
+    public RegistrationDAO.CancelResult cancelAndGetPromotion(long registrationId) throws SQLException {
+        Person current = SessionManager.requireLoggedIn();
+        Registration existing = registrationDAO.getRegistrationById(registrationId);
+        if (existing == null) {
+            return new RegistrationDAO.CancelResult(false, null);
+        }
+        boolean isOwner = existing.getUserId() != null && existing.getUserId() == current.getUserId();
+        if (!isOwner && !SessionManager.isOrganizer()) {
+            throw new SecurityException("You can only cancel your own registrations.");
+        }
+        return registrationDAO.cancelAndPromoteTransactional(registrationId);
+    }
 
-        System.out.println("Attendee promoted from waiting list.");
-
-        return true;
+    public Long promoteNextWaitlisted(long eventId) throws SQLException {
+        SessionManager.requireOrganizer();
+        return registrationDAO.promoteNextWaitlisted(eventId);
     }
 }
