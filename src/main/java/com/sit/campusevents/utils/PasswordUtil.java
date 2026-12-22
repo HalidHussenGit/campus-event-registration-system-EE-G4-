@@ -17,6 +17,9 @@ public class PasswordUtil {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public static String hashPassword(char[] password) {
+        if (password == null || password.length == 0) {
+            throw new IllegalArgumentException("Password is required.");
+        }
 
         byte[] salt = new byte[SALT_LENGTH];
         RANDOM.nextBytes(salt);
@@ -32,6 +35,9 @@ public class PasswordUtil {
             char[] password,
             String storedHash
     ) {
+        if (password == null || storedHash == null || storedHash.isBlank()) {
+            return false;
+        }
         try {
             String[] parts = storedHash.split("\\$");
 
