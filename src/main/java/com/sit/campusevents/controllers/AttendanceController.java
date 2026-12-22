@@ -79,6 +79,13 @@ public class AttendanceController {
         UiHelper.styleSecondaryButton(searchBtn);
         searchBtn.setOnAction(e -> refreshTable());
 
+        Button refreshBtn = new Button("Refresh");
+        UiHelper.styleSecondaryButton(refreshBtn);
+        refreshBtn.setOnAction(e -> {
+            loadEvents();
+            refreshTable();
+        });
+
         Button presentBtn = new Button("Mark Present");
         UiHelper.stylePrimaryButton(presentBtn);
         presentBtn.setOnAction(e -> markSelected(AttendanceStatus.PRESENT));
@@ -87,7 +94,7 @@ public class AttendanceController {
         UiHelper.styleSecondaryButton(absentBtn);
         absentBtn.setOnAction(e -> markSelected(AttendanceStatus.ABSENT));
 
-        HBox toolbar = new HBox(10, eventBox, searchField, searchBtn, presentBtn, absentBtn);
+        HBox toolbar = new HBox(10, eventBox, searchField, searchBtn, refreshBtn, presentBtn, absentBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
         statsLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: " + UiHelper.TEXT + ";");
@@ -141,7 +148,7 @@ public class AttendanceController {
                 c.getValue().markedAt() != null ? c.getValue().markedAt().format(DT_FMT) : "-"));
         markedCol.setPrefWidth(130);
 
-        table.getColumns().addAll(refCol, nameCol, emailCol, ticketCol, statusCol, recorderCol, markedCol);
+        table.getColumns().addAll(List.of(refCol, nameCol, emailCol, ticketCol, statusCol, recorderCol, markedCol));
         table.setPrefHeight(420);
         table.setPlaceholder(new Label("No confirmed student registrations for this event."));
     }
