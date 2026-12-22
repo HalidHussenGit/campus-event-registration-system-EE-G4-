@@ -48,6 +48,21 @@ public class WaitingListManager {
 
     public Long promoteNextWaitlisted(long eventId) throws SQLException {
         SessionManager.requireOrganizer();
+        if (eventId <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
         return registrationDAO.promoteNextWaitlisted(eventId);
+    }
+
+    public int promoteAllEligibleWaitlisted(long eventId) throws SQLException {
+        SessionManager.requireOrganizer();
+        if (eventId <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
+        int promoted = 0;
+        while (promoted < 10_000 && registrationDAO.promoteNextWaitlisted(eventId) != null) {
+            promoted++;
+        }
+        return promoted;
     }
 }
