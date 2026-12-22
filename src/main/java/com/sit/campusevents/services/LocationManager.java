@@ -31,7 +31,7 @@ public class LocationManager {
             boolean active
     ) throws SQLException {
         SessionManager.requireOrganizer();
-        validateLocationInputs(null, parentLocationId, name, type, description);
+        validateLocationInputs(null, parentLocationId, name, type, description, active);
 
         CampusLocation location = new CampusLocation(0, parentLocationId, name.trim(), type.trim().toUpperCase(), null);
         location.setDescription(description == null ? null : description.trim());
@@ -63,7 +63,12 @@ public class LocationManager {
         if (existing == null) {
             throw new IllegalArgumentException("Location not found.");
         }
-        validateLocationInputs(locationId, parentLocationId, name, type, description);
+        validateLocationInputs(locationId, parentLocationId, name, type, description, active);
+        if (!active && existing.isActive() && locationDAO.hasUpcomingPublishedEvents(locationId)) {
+            throw new IllegalStateException(
+                    "Cannot deactivate a campus location assigned to an upcoming published event."
+            );
+        }
 
         existing.setParentLocationId(parentLocationId);
         existing.setLocationName(name.trim());
@@ -86,6 +91,11 @@ public class LocationManager {
         if (locationId <= 0) {
             throw new IllegalArgumentException("Invalid location ID.");
         }
+        if (!active && locationDAO.hasUpcomingPublishedEvents(locationId)) {
+            throw new IllegalStateException(
+                    "Cannot deactivate a campus location assigned to an upcoming published event."
+            );
+        }
         return locationDAO.setLocationActive(locationId, active);
     }
 
@@ -94,7 +104,8 @@ public class LocationManager {
             Long parentLocationId,
             String name,
             String type,
-            String description
+            String description,
+            boolean active
     ) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Location name is required.");
@@ -119,6 +130,11 @@ public class LocationManager {
             CampusLocation parent = locationDAO.getLocationById(parentLocationId);
             if (parent == null) {
                 throw new IllegalArgumentException("Selected parent location does not exist.");
+            }
+            if (active && !parent.isActive()) {
+                throw new IllegalStateException(
+                        "Cannot assign an inactive parent location to an active location."
+                );
             }
             if (editingLocationId != null && locationDAO.wouldCreateCycle(editingLocationId, parentLocationId)) {
                 throw new IllegalArgumentException("Invalid parent selection: circular hierarchy is not allowed.");
