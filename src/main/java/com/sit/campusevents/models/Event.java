@@ -138,7 +138,7 @@ public class Event {
     }
 
     public void setLocationIds(List<Long> locationIds) {
-        this.locationIds = new ArrayList<>(locationIds);
+        this.locationIds = locationIds == null ? new ArrayList<>() : new ArrayList<>(locationIds);
     }
 
     public String getVenueSummary() {
