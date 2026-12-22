@@ -20,6 +20,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
@@ -40,6 +41,7 @@ public class RegistrationController {
     private final ScrollPane root = new ScrollPane();
     private final ComboBox<EventOption> eventFilterBox = new ComboBox<>();
     private final ComboBox<String> statusFilterBox = new ComboBox<>();
+    private final TextField searchField = new TextField();
     private final Label summaryLabel = new Label();
     private final TableView<RegistrationDetail> table = new TableView<>();
 
@@ -69,25 +71,34 @@ public class RegistrationController {
         VBox card = UiHelper.createCard();
         card.setPadding(new Insets(20));
 
-        eventFilterBox.setPrefWidth(260);
+        eventFilterBox.setPrefWidth(220);
         UiHelper.styleInput(eventFilterBox);
         eventFilterBox.setOnAction(e -> refreshTable());
 
         statusFilterBox.setItems(FXCollections.observableArrayList("ALL", "CONFIRMED", "WAITLISTED", "CANCELLED"));
         statusFilterBox.setValue("ALL");
-        statusFilterBox.setPrefWidth(160);
+        statusFilterBox.setPrefWidth(140);
         UiHelper.styleInput(statusFilterBox);
         statusFilterBox.setOnAction(e -> refreshTable());
+
+        searchField.setPromptText("Search name, email, or ref...");
+        searchField.setPrefWidth(210);
+        UiHelper.styleInput(searchField);
+        searchField.setOnAction(e -> refreshTable());
 
         Button refreshBtn = new Button("Refresh");
         UiHelper.styleSecondaryButton(refreshBtn);
         refreshBtn.setOnAction(e -> refreshTable());
 
+        Button promoteBtn = new Button("Promote Waitlisted");
+        UiHelper.styleSecondaryButton(promoteBtn);
+        promoteBtn.setOnAction(e -> promoteSelectedEventWaitlist());
+
         Button cancelBtn = new Button("Cancel Registration");
         UiHelper.stylePrimaryButton(cancelBtn);
         cancelBtn.setOnAction(e -> cancelSelected());
 
-        HBox toolbar = new HBox(12, eventFilterBox, statusFilterBox, refreshBtn, cancelBtn);
+        HBox toolbar = new HBox(10, eventFilterBox, statusFilterBox, searchField, refreshBtn, promoteBtn, cancelBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
         summaryLabel.setStyle("-fx-font-size: 13px; -fx-text-fill: " + UiHelper.TEXT + "; -fx-font-weight: bold;");
@@ -140,7 +151,7 @@ public class RegistrationController {
                 c.getValue().registeredAt() != null ? c.getValue().registeredAt().format(DT_FMT) : ""));
         timeCol.setPrefWidth(135);
 
-        table.getColumns().addAll(refCol, eventCol, nameCol, emailCol, ticketCol, statusCol, timeCol);
+        table.getColumns().addAll(List.of(refCol, eventCol, nameCol, emailCol, ticketCol, statusCol, timeCol));
         table.setPrefHeight(420);
         table.setPlaceholder(new Label("No registrations found."));
     }
@@ -169,7 +180,8 @@ public class RegistrationController {
             String st = statusFilterBox.getValue();
             RegistrationStatus status = (st == null || "ALL".equals(st)) ? null : RegistrationStatus.valueOf(st);
 
-            List<RegistrationDetail> rows = registrationManager.getRegistrationsForOrganizer(eventId, status);
+            List<RegistrationDetail> rows = registrationManager.searchRegistrationsForOrganizer(
+                    eventId, status, searchField.getText());
             table.setItems(FXCollections.observableArrayList(rows));
 
             long confirmed = rows.stream().filter(r -> r.status() == RegistrationStatus.CONFIRMED).count();
@@ -182,10 +194,33 @@ public class RegistrationController {
         }
     }
 
+    private void promoteSelectedEventWaitlist() {
+        EventOption selectedEvent = eventFilterBox.getValue();
+        if (selectedEvent == null || selectedEvent.eventId() == null) {
+            UiHelper.showAlert(Alert.AlertType.WARNING, "Waitlist Promotion",
+                    "Select a specific event in the event filter first.");
+            return;
+        }
+        try {
+            int promoted = waitingListManager.promoteAllEligibleWaitlisted(selectedEvent.eventId());
+            refreshTable();
+            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Waitlist Promotion",
+                    promoted > 0
+                            ? "Promoted " + promoted + " waitlisted registration(s) to CONFIRMED."
+                            : "No eligible waitlisted registrations could be promoted.");
+        } catch (SQLException | IllegalArgumentException | SecurityException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Waitlist Promotion", ex.getMessage());
+        }
+    }
+
     private void cancelSelected() {
         RegistrationDetail selected = table.getSelectionModel().getSelectedItem();
         if (selected == null) {
             UiHelper.showAlert(Alert.AlertType.WARNING, "Registrations", "Select a registration to cancel.");
+            return;
+        }
+        if (!UiHelper.confirmAction("Cancel Registration",
+                "Cancel registration " + selected.bookingReference() + " for " + selected.attendeeName() + "?")) {
             return;
         }
         try {
