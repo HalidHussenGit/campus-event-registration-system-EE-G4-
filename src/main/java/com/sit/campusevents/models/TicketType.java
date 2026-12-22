@@ -120,8 +120,13 @@ public class TicketType {
         this.remainingCapacity = remainingCapacity;
     }
 
+    public boolean hasAvailableSeats() {
+        return remainingCapacity > 0;
+    }
+
     @Override
     public String toString() {
-        return ticketName + " (" + price.toPlainString() + " ETB, " + remainingCapacity + " left)";
+        BigDecimal displayPrice = price != null ? price : BigDecimal.ZERO;
+        return ticketName + " (" + displayPrice.toPlainString() + " ETB, " + remainingCapacity + " left)";
     }
 }
