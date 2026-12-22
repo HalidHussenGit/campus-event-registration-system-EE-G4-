@@ -1,6 +1,7 @@
 package com.sit.campusevents.models;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 public class CampusLocation {
 
@@ -119,13 +120,26 @@ public class CampusLocation {
     }
 
     public String getDisplayName() {
+        String safeName = locationName != null ? locationName : "";
         if (hierarchyPath != null && !hierarchyPath.isBlank()) {
             return hierarchyPath + " [" + locationType + "]";
         }
         if (parentLocationName == null) {
-            return locationName + " (Entire building)";
+            return safeName + " (Entire building)";
         }
-        return parentLocationName + " - " + locationName;
+        return parentLocationName + " - " + safeName;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof CampusLocation other)) return false;
+        return locationId > 0 && locationId == other.locationId;
+    }
+
+    @Override
+    public int hashCode() {
+        return locationId > 0 ? Objects.hash(locationId) : System.identityHashCode(this);
     }
 
     @Override
