@@ -94,7 +94,11 @@ public class DashboardDAO {
                         WHERE r.event_id = e.event_id AND r.registration_status = 'WAITLISTED') AS waitlisted_count
                 FROM events e
                 WHERE e.organizer_id = ?
-                ORDER BY e.start_datetime ASC
+                ORDER BY CASE
+                    WHEN e.event_status = 'PUBLISHED' AND e.start_datetime >= NOW() THEN 0
+                    WHEN e.event_status = 'DRAFT' THEN 1
+                    ELSE 2
+                END, e.start_datetime ASC
                 LIMIT 10
                 """;
         List<DashboardEventRow> rows = new ArrayList<>();
