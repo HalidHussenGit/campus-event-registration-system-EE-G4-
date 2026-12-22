@@ -20,6 +20,10 @@ public final class AppNavigator {
         primaryStage = stage;
     }
 
+    public static boolean hasPrimaryStage() {
+        return primaryStage != null;
+    }
+
     public static void navigateTo(Parent view) {
         if (primaryStage == null || view == null) {
             return;
