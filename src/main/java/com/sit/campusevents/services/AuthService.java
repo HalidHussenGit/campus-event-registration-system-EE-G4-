@@ -24,16 +24,25 @@ public class AuthService {
         if (fullName == null || fullName.trim().isEmpty()) {
             throw new IllegalArgumentException("Full name is required.");
         }
+        if (fullName.trim().length() > 100) {
+            throw new IllegalArgumentException("Full name cannot exceed 100 characters.");
+        }
 
         if (email == null || !email.trim().matches(
                 "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
             throw new IllegalArgumentException("Enter a valid email address.");
+        }
+        if (email.trim().length() > 150) {
+            throw new IllegalArgumentException("Email address cannot exceed 150 characters.");
         }
 
         if (password == null || password.isBlank() || password.length() < 6) {
             throw new IllegalArgumentException(
                     "Password must contain at least 6 non-blank characters."
             );
+        }
+        if (password.length() > 128) {
+            throw new IllegalArgumentException("Password cannot exceed 128 characters.");
         }
 
         String cleanEmail = email.trim().toLowerCase();
@@ -76,15 +85,25 @@ public Organizer createAdmin(
     if (fullName == null || fullName.trim().isEmpty()) {
         throw new IllegalArgumentException("Full name is required.");
     }
-
-    if (email == null || email.trim().isEmpty()) {
-        throw new IllegalArgumentException("Email is required.");
+    if (fullName.trim().length() > 100) {
+        throw new IllegalArgumentException("Full name cannot exceed 100 characters.");
     }
 
-    if (password == null || password.length() < 6) {
+    if (email == null || !email.trim().matches(
+            "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
+        throw new IllegalArgumentException("Enter a valid email address.");
+    }
+    if (email.trim().length() > 150) {
+        throw new IllegalArgumentException("Email address cannot exceed 150 characters.");
+    }
+
+    if (password == null || password.isBlank() || password.length() < 6) {
         throw new IllegalArgumentException(
-                "Password must contain at least 6 characters."
+                "Password must contain at least 6 non-blank characters."
         );
+    }
+    if (password.length() > 128) {
+        throw new IllegalArgumentException("Password cannot exceed 128 characters.");
     }
 
     String cleanEmail = email.trim().toLowerCase();
