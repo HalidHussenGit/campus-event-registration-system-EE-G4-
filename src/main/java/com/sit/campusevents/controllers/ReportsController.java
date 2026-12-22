@@ -22,7 +22,14 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import javafx.stage.FileChooser;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.sql.SQLException;
+import java.util.List;
 
 public class ReportsController {
 
@@ -55,7 +62,11 @@ public class ReportsController {
         UiHelper.stylePrimaryButton(refreshBtn);
         refreshBtn.setOnAction(e -> loadReports());
 
-        HBox headerRow = new HBox(new VBox(6, heading, subtitle), new Region(), refreshBtn);
+        Button exportBtn = new Button("Export CSV");
+        UiHelper.styleSecondaryButton(exportBtn);
+        exportBtn.setOnAction(e -> exportEventReportCsv());
+
+        HBox headerRow = new HBox(10, new VBox(6, heading, subtitle), new Region(), exportBtn, refreshBtn);
         HBox.setHgrow(headerRow.getChildren().get(1), Priority.ALWAYS);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -104,7 +115,7 @@ public class ReportsController {
         capCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().totalCapacity())));
         capCol.setPrefWidth(150);
 
-        categoryTable.getColumns().addAll(catCol, countCol, capCol);
+        categoryTable.getColumns().addAll(List.of(catCol, countCol, capCol));
         categoryTable.setPrefHeight(180);
         categoryTable.setPlaceholder(new Label("No category data available."));
     }
@@ -151,8 +162,8 @@ public class ReportsController {
                 c.getValue().totalGuests() + " / " + c.getValue().confirmedGuests() + " / " + c.getValue().presentGuests()));
         guestCol.setPrefWidth(155);
 
-        eventReportTable.getColumns().addAll(
-                titleCol, statusCol, capCol, confCol, waitCol, cancCol, presCol, absCol, rateCol, guestCol);
+        eventReportTable.getColumns().addAll(List.of(
+                titleCol, statusCol, capCol, confCol, waitCol, cancCol, presCol, absCol, rateCol, guestCol));
         eventReportTable.setPrefHeight(240);
         eventReportTable.setPlaceholder(new Label("No events found."));
     }
@@ -186,7 +197,7 @@ public class ReportsController {
         revCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().confirmedRevenue().toPlainString() + " ETB"));
         revCol.setPrefWidth(120);
 
-        ticketTable.getColumns().addAll(evCol, tickCol, priceCol, capCol, soldCol, utilCol, revCol);
+        ticketTable.getColumns().addAll(List.of(evCol, tickCol, priceCol, capCol, soldCol, utilCol, revCol));
         ticketTable.setPrefHeight(220);
         ticketTable.setPlaceholder(new Label("No ticket types found."));
     }
@@ -234,5 +245,43 @@ public class ReportsController {
 
         card.getChildren().addAll(accent, t, v, d);
         return card;
+    }
+
+    private void exportEventReportCsv() {
+        List<EventRegistrationReportRow> rows = eventReportTable.getItems();
+        if (rows == null || rows.isEmpty()) {
+            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Export Reports", "No event report rows to export.");
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Save Event Report CSV");
+        chooser.setInitialFileName("sit-event-report.csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files", "*.csv"));
+        File file = chooser.showSaveDialog(root.getScene() != null ? root.getScene().getWindow() : null);
+        if (file == null) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder(
+                "Event,Status,Capacity,Confirmed,Waitlisted,Cancelled,Present,Absent,AttendanceRate%,GuestsTotal,GuestsConfirmed,GuestsPresent\n");
+        for (EventRegistrationReportRow r : rows) {
+            sb.append('"').append(r.eventTitle().replace("\"", "\"\"")).append('"').append(',')
+                    .append(r.status()).append(',')
+                    .append(r.capacity()).append(',')
+                    .append(r.confirmed()).append(',')
+                    .append(r.waitlisted()).append(',')
+                    .append(r.cancelled()).append(',')
+                    .append(r.present()).append(',')
+                    .append(r.absent()).append(',')
+                    .append(r.attendanceRatePercent()).append(',')
+                    .append(r.totalGuests()).append(',')
+                    .append(r.confirmedGuests()).append(',')
+                    .append(r.presentGuests()).append('\n');
+        }
+        try {
+            Files.writeString(file.toPath(), sb.toString(), StandardCharsets.UTF_8);
+            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Export Reports", "Report exported to " + file.getName());
+        } catch (IOException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Export Reports", "Failed to write CSV: " + ex.getMessage());
+        }
     }
 }
