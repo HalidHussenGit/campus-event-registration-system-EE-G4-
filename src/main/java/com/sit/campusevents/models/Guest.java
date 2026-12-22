@@ -49,9 +49,21 @@ public class Guest {
         if (fullName == null || fullName.isBlank()) {
             throw new IllegalArgumentException("Guest name is required");
         }
+        if (fullName.trim().length() > 100) {
+            throw new IllegalArgumentException("Guest name cannot exceed 100 characters");
+        }
+        if (email != null && email.trim().length() > 150) {
+            throw new IllegalArgumentException("Guest email cannot exceed 150 characters");
+        }
+        if (phoneNumber != null && phoneNumber.trim().length() > 30) {
+            throw new IllegalArgumentException("Phone number cannot exceed 30 characters");
+        }
+        if (organization != null && organization.trim().length() > 150) {
+            throw new IllegalArgumentException("Organization cannot exceed 150 characters");
+        }
 
         this.eventId = eventId;
-        this.fullName = fullName;
+        this.fullName = fullName.trim();
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.organization = organization;
@@ -119,6 +131,10 @@ public class Guest {
     }
 
     public boolean isConfirmed() {
+        return invitationStatus == InvitationStatus.CONFIRMED;
+    }
+
+    public boolean canMarkPresent() {
         return invitationStatus == InvitationStatus.CONFIRMED;
     }
 
