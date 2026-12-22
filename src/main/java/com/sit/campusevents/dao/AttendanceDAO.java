@@ -3,6 +3,7 @@ package com.sit.campusevents.dao;
 import com.sit.campusevents.config.DatabaseConnection;
 import com.sit.campusevents.models.Attendance;
 import com.sit.campusevents.models.AttendanceStatus;
+import com.sit.campusevents.models.EventStatus;
 import com.sit.campusevents.models.RegistrationStatus;
 
 import java.sql.Connection;
@@ -31,10 +32,11 @@ public class AttendanceDAO {
     public Attendance upsertAttendance(long registrationId, AttendanceStatus status, long recordedBy)
             throws SQLException {
         String lockRegSql = """
-                SELECT registration_status
-                FROM registrations
-                WHERE registration_id = ?
-                FOR UPDATE
+                SELECT r.registration_status, e.event_status
+                FROM registrations r
+                INNER JOIN events e ON e.event_id = r.event_id
+                WHERE r.registration_id = ?
+                FOR UPDATE OF r
                 """;
         String upsertSql = """
                 INSERT INTO attendance (registration_id, attendance_status, recorded_by)
@@ -57,6 +59,13 @@ public class AttendanceDAO {
                         }
                         RegistrationStatus regStatus =
                                 RegistrationStatus.valueOf(rs.getString("registration_status"));
+                        EventStatus eventStatus =
+                                EventStatus.valueOf(rs.getString("event_status"));
+                        if (eventStatus == EventStatus.DRAFT || eventStatus == EventStatus.CANCELLED) {
+                            throw new IllegalStateException(
+                                    "Attendance cannot be marked for DRAFT or CANCELLED events."
+                            );
+                        }
                         if (regStatus != RegistrationStatus.CONFIRMED) {
                             throw new IllegalStateException(
                                     "Attendance can only be marked for CONFIRMED registrations."
