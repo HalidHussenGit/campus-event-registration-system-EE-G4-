@@ -31,6 +31,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
@@ -227,7 +228,7 @@ public class StudentPortalController {
         capCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getCapacity())));
         capCol.setPrefWidth(75);
 
-        eventsTable.getColumns().addAll(titleCol, catCol, venueCol, dateCol, deadCol, capCol);
+        eventsTable.getColumns().addAll(List.of(titleCol, catCol, venueCol, dateCol, deadCol, capCol));
         eventsTable.setPrefHeight(230);
         eventsTable.setPlaceholder(new Label("No published events available right now."));
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, oldEv, newEv) -> loadEventDetails(newEv));
@@ -278,7 +279,7 @@ public class StudentPortalController {
         remCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getRemainingCapacity())));
         remCol.setPrefWidth(95);
 
-        ticketTable.getColumns().addAll(nameCol, descCol, priceCol, capCol, remCol);
+        ticketTable.getColumns().addAll(List.of(nameCol, descCol, priceCol, capCol, remCol));
         ticketTable.setPrefHeight(140);
         ticketTable.setPlaceholder(new Label("Select an event to view available ticket types."));
 
@@ -360,7 +361,12 @@ public class StudentPortalController {
         statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().status().name()));
         statusCol.setPrefWidth(100);
 
-        historyTable.getColumns().addAll(refCol, evCol, dateCol, venueCol, tickCol, statusCol);
+        TableColumn<RegistrationDetail, String> regAtCol = new TableColumn<>("Registered At");
+        regAtCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().registeredAt() != null ? c.getValue().registeredAt().format(DT_FMT) : ""));
+        regAtCol.setPrefWidth(130);
+
+        historyTable.getColumns().addAll(List.of(refCol, evCol, dateCol, venueCol, tickCol, statusCol, regAtCol));
         historyTable.setPrefHeight(420);
         historyTable.setPlaceholder(new Label("You have no event registrations yet."));
 
@@ -378,8 +384,11 @@ public class StudentPortalController {
 
     private void refreshPublishedEvents() {
         try {
+            LocalDateTime now = LocalDateTime.now();
             List<Event> published = eventManager.getPublishedEvents(
-                    searchField.getText(), categoryFilter.getValue());
+                    searchField.getText(), categoryFilter.getValue()).stream()
+                    .filter(ev -> ev.getEndDateTime().isAfter(now))
+                    .toList();
             eventsTable.setItems(FXCollections.observableArrayList(published));
             if (!published.isEmpty()) {
                 eventsTable.getSelectionModel().selectFirst();
@@ -401,8 +410,10 @@ public class StudentPortalController {
             return;
         }
         detailTitle.setText(event.getTitle());
+        String regState = eventManager.isRegistrationOpen(event) ? "OPEN" : "REGISTRATION CLOSED";
         detailMeta.setText(
-                "Category: " + (event.getCategory() != null ? event.getCategory() : "-")
+                "Registration: " + regState
+                        + " | Category: " + (event.getCategory() != null ? event.getCategory() : "-")
                         + " | Venue: " + (event.getVenueSummary() != null ? event.getVenueSummary() : "-")
                         + "\nSchedule: " + event.getStartDateTime().format(DT_FMT)
                         + " to " + event.getEndDateTime().format(DT_FMT)
@@ -479,6 +490,10 @@ public class StudentPortalController {
         RegistrationDetail selected = historyTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
             UiHelper.showAlert(Alert.AlertType.WARNING, "My Registrations", "Select a registration to cancel.");
+            return;
+        }
+        if (!UiHelper.confirmAction("Cancel Registration",
+                "Cancel registration " + selected.bookingReference() + " for '" + selected.eventTitle() + "'?")) {
             return;
         }
         try {
