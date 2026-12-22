@@ -7,6 +7,7 @@ import com.sit.campusevents.models.EventStatus;
 import com.sit.campusevents.models.TicketType;
 import com.sit.campusevents.services.EventManager;
 import com.sit.campusevents.services.TicketTypeManager;
+import com.sit.campusevents.utils.UiHelper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -206,6 +207,11 @@ public class EventController {
         startCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStartDateTime().format(DT_FMT)));
         startCol.setPrefWidth(125);
 
+        TableColumn<Event, String> deadCol = new TableColumn<>("Deadline");
+        deadCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getRegistrationDeadline().format(DT_FMT)));
+        deadCol.setPrefWidth(125);
+
         TableColumn<Event, String> capCol = new TableColumn<>("Cap");
         capCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getCapacity())));
         capCol.setPrefWidth(55);
@@ -214,7 +220,7 @@ public class EventController {
         statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getEventStatus().name()));
         statusCol.setPrefWidth(95);
 
-        eventsTable.getColumns().addAll(idCol, titleCol, catCol, venueCol, startCol, capCol, statusCol);
+        eventsTable.getColumns().addAll(List.of(idCol, titleCol, catCol, venueCol, startCol, deadCol, capCol, statusCol));
         eventsTable.setPrefHeight(200);
         eventsTable.setPlaceholder(new Label("No events found."));
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, oldEv, newEv) -> refreshTicketsForEvent(newEv));
@@ -354,7 +360,7 @@ public class EventController {
         remCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getRemainingCapacity())));
         remCol.setPrefWidth(85);
 
-        ticketTable.getColumns().addAll(nameCol, descCol, priceCol, capCol, confCol, remCol);
+        ticketTable.getColumns().addAll(List.of(nameCol, descCol, priceCol, capCol, confCol, remCol));
         ticketTable.setPrefHeight(150);
         ticketTable.setPlaceholder(new Label("No ticket types created for this event yet."));
 
@@ -383,10 +389,14 @@ public class EventController {
         styleSecondaryButton(editTicketBtn);
         editTicketBtn.setOnAction(e -> loadSelectedTicket());
 
+        Button deleteTicketBtn = new Button("Delete Ticket");
+        styleSecondaryButton(deleteTicketBtn);
+        deleteTicketBtn.setOnAction(e -> deleteSelectedTicket());
+
         styleSecondaryButton(resetTicketBtn);
         resetTicketBtn.setOnAction(e -> clearTicketForm());
 
-        HBox ticketActions = new HBox(10, saveTicketBtn, editTicketBtn, resetTicketBtn);
+        HBox ticketActions = new HBox(10, saveTicketBtn, editTicketBtn, deleteTicketBtn, resetTicketBtn);
         panel.getChildren().addAll(ticketHeaderLabel, ticketTable, row, ticketActions);
         return panel;
     }
@@ -454,11 +464,35 @@ public class EventController {
             showAlert(Alert.AlertType.WARNING, "Select an event first.");
             return;
         }
+        if (newStatus == EventStatus.CANCELLED && !UiHelper.confirmAction(
+                "Cancel Event", "Cancel '" + selected.getTitle() + "'? This cannot be undone.")) {
+            return;
+        }
         try {
             eventManager.changeEventStatus(selected.getEventId(), newStatus);
             refreshEventsTable();
             showAlert(Alert.AlertType.INFORMATION,
                     "Event '" + selected.getTitle() + "' status updated to " + newStatus + ".");
+        } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
+            showAlert(Alert.AlertType.ERROR, ex.getMessage());
+        }
+    }
+
+    private void deleteSelectedTicket() {
+        Event selectedEvent = eventsTable.getSelectionModel().getSelectedItem();
+        TicketType selectedTicket = ticketTable.getSelectionModel().getSelectedItem();
+        if (selectedEvent == null || selectedTicket == null) {
+            showAlert(Alert.AlertType.WARNING, "Select an event and a ticket type to delete.");
+            return;
+        }
+        if (!UiHelper.confirmAction("Delete Ticket Type",
+                "Delete ticket type '" + selectedTicket.getTicketName() + "'?")) {
+            return;
+        }
+        try {
+            ticketTypeManager.deleteTicketType(selectedTicket.getTicketTypeId(), selectedEvent.getEventId());
+            refreshTicketsForEvent(selectedEvent);
+            showAlert(Alert.AlertType.INFORMATION, "Ticket type deleted.");
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             showAlert(Alert.AlertType.ERROR, ex.getMessage());
         }
