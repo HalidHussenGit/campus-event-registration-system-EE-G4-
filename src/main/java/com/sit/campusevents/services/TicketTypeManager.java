@@ -91,5 +91,31 @@ public class TicketTypeManager {
         if (ticketType.getTicketCapacity() < 1) {
             throw new IllegalArgumentException("Ticket capacity must be at least 1.");
         }
+        if (ticketType.getTicketCapacity() > event.getCapacity()) {
+            throw new IllegalArgumentException(
+                    "Ticket capacity (" + ticketType.getTicketCapacity()
+                            + ") cannot exceed event capacity (" + event.getCapacity() + ")."
+            );
+        }
+        if (requireId) {
+            TicketType existing = ticketTypeDAO.getTicketTypeById(ticketType.getTicketTypeId());
+            if (existing == null || existing.getEventId() != ticketType.getEventId()) {
+                throw new IllegalArgumentException("Ticket type not found for this event.");
+            }
+            if (ticketType.getTicketCapacity() < existing.getConfirmedCount()) {
+                throw new IllegalStateException(
+                        "Cannot reduce ticket capacity below existing confirmed registrations ("
+                                + existing.getConfirmedCount() + ")."
+                );
+            }
+        }
+    }
+
+    public boolean deleteTicketType(long ticketTypeId, long eventId) throws SQLException {
+        SessionManager.requireOrganizer();
+        if (ticketTypeId <= 0 || eventId <= 0) {
+            throw new IllegalArgumentException("Valid ticket type and event IDs are required.");
+        }
+        return ticketTypeDAO.deleteTicketType(ticketTypeId, eventId);
     }
 }
