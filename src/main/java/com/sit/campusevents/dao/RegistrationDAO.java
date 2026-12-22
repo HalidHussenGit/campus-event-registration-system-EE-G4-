@@ -255,7 +255,7 @@ public class RegistrationDAO {
                 WHERE registration_id = ?
                 FOR UPDATE
                 """;
-        String lockEventSql = "SELECT capacity, event_status FROM events WHERE event_id = ? FOR UPDATE";
+        String lockEventSql = "SELECT capacity, event_status, end_datetime FROM events WHERE event_id = ? FOR UPDATE";
         String cancelSql = "UPDATE registrations SET registration_status = 'CANCELLED' WHERE registration_id = ?";
         String countEventConfirmedSql = """
                 SELECT COUNT(*) FROM registrations
@@ -310,6 +310,7 @@ public class RegistrationDAO {
 
                 int eventCapacity;
                 EventStatus eventStatus;
+                LocalDateTime eventEnd;
                 try (PreparedStatement stmt = connection.prepareStatement(lockEventSql)) {
                     stmt.setLong(1, eventId);
                     try (ResultSet rs = stmt.executeQuery()) {
@@ -318,6 +319,7 @@ public class RegistrationDAO {
                         }
                         eventCapacity = rs.getInt("capacity");
                         eventStatus = EventStatus.valueOf(rs.getString("event_status"));
+                        eventEnd = rs.getTimestamp("end_datetime").toLocalDateTime();
                     }
                 }
 
@@ -327,7 +329,9 @@ public class RegistrationDAO {
                 }
 
                 Long promotedId = null;
-                if (previousStatus == RegistrationStatus.CONFIRMED && eventStatus == EventStatus.PUBLISHED) {
+                if (previousStatus == RegistrationStatus.CONFIRMED
+                        && eventStatus == EventStatus.PUBLISHED
+                        && LocalDateTime.now().isBefore(eventEnd)) {
                     int confirmedAfterCancel = queryCount(connection, countEventConfirmedSql, eventId, null);
                     if (confirmedAfterCancel < eventCapacity) {
                         try (PreparedStatement findStmt = connection.prepareStatement(findNextEligibleWaitlistedSql)) {
@@ -361,7 +365,7 @@ public class RegistrationDAO {
      * Promotes the earliest eligible waitlisted registration for an event (if capacity permits).
      */
     public Long promoteNextWaitlisted(long eventId) throws SQLException {
-        String lockEventSql = "SELECT capacity, event_status FROM events WHERE event_id = ? FOR UPDATE";
+        String lockEventSql = "SELECT capacity, event_status, end_datetime FROM events WHERE event_id = ? FOR UPDATE";
         String countEventConfirmedSql = """
                 SELECT COUNT(*) FROM registrations
                 WHERE event_id = ? AND registration_status = 'CONFIRMED'
@@ -395,6 +399,7 @@ public class RegistrationDAO {
             try {
                 int eventCapacity;
                 EventStatus eventStatus;
+                LocalDateTime eventEnd;
                 try (PreparedStatement stmt = connection.prepareStatement(lockEventSql)) {
                     stmt.setLong(1, eventId);
                     try (ResultSet rs = stmt.executeQuery()) {
@@ -404,10 +409,11 @@ public class RegistrationDAO {
                         }
                         eventCapacity = rs.getInt("capacity");
                         eventStatus = EventStatus.valueOf(rs.getString("event_status"));
+                        eventEnd = rs.getTimestamp("end_datetime").toLocalDateTime();
                     }
                 }
 
-                if (eventStatus != EventStatus.PUBLISHED) {
+                if (eventStatus != EventStatus.PUBLISHED || !LocalDateTime.now().isBefore(eventEnd)) {
                     connection.rollback();
                     return null;
                 }
