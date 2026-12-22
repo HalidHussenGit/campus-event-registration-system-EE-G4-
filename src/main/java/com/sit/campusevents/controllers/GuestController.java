@@ -37,6 +37,8 @@ public class GuestController {
 
     private final ScrollPane root = new ScrollPane();
     private final ComboBox<EventOption> filterEventBox = new ComboBox<>();
+    private final ComboBox<String> filterTypeBox = new ComboBox<>();
+    private final ComboBox<String> filterInvitationBox = new ComboBox<>();
     private final TextField searchField = new TextField();
     private final TableView<Guest> guestTable = new TableView<>();
 
@@ -93,19 +95,33 @@ public class GuestController {
         VBox card = UiHelper.createCard();
         card.setPadding(new Insets(20));
 
-        filterEventBox.setPrefWidth(230);
+        filterEventBox.setPrefWidth(200);
         UiHelper.styleInput(filterEventBox);
         filterEventBox.setOnAction(e -> refreshGuests());
 
+        filterTypeBox.setItems(FXCollections.observableArrayList(
+                "ALL", "SPEAKER", "VIP", "SPONSOR", "OFFICIAL", "OTHER"));
+        filterTypeBox.setValue("ALL");
+        filterTypeBox.setPrefWidth(120);
+        UiHelper.styleInput(filterTypeBox);
+        filterTypeBox.setOnAction(e -> refreshGuests());
+
+        filterInvitationBox.setItems(FXCollections.observableArrayList(
+                "ALL", "INVITED", "CONFIRMED", "DECLINED"));
+        filterInvitationBox.setValue("ALL");
+        filterInvitationBox.setPrefWidth(125);
+        UiHelper.styleInput(filterInvitationBox);
+        filterInvitationBox.setOnAction(e -> refreshGuests());
+
         searchField.setPromptText("Search by name, email, or organization...");
         UiHelper.styleInput(searchField);
-        searchField.setPrefWidth(250);
+        searchField.setPrefWidth(210);
 
         Button searchBtn = new Button("Search");
         UiHelper.styleSecondaryButton(searchBtn);
         searchBtn.setOnAction(e -> refreshGuests());
 
-        HBox filterBar = new HBox(10, filterEventBox, searchField, searchBtn);
+        HBox filterBar = new HBox(10, filterEventBox, filterTypeBox, filterInvitationBox, searchField, searchBtn);
         filterBar.setAlignment(Pos.CENTER_LEFT);
 
         TableColumn<Guest, String> eventCol = new TableColumn<>("Event");
@@ -138,7 +154,7 @@ public class GuestController {
         attCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getAttendanceStatus().name()));
         attCol.setPrefWidth(105);
 
-        guestTable.getColumns().addAll(eventCol, nameCol, typeCol, orgCol, emailCol, invCol, attCol);
+        guestTable.getColumns().addAll(List.of(eventCol, nameCol, typeCol, orgCol, emailCol, invCol, attCol));
         guestTable.setPrefHeight(260);
         guestTable.setPlaceholder(new Label("No guests found."));
 
@@ -162,7 +178,11 @@ public class GuestController {
         UiHelper.styleSecondaryButton(absentBtn);
         absentBtn.setOnAction(e -> changeAttendance(GuestAttendanceStatus.ABSENT));
 
-        HBox actionBar = new HBox(10, editBtn, confirmBtn, declineBtn, presentBtn, absentBtn);
+        Button removeBtn = new Button("Remove Guest");
+        UiHelper.styleSecondaryButton(removeBtn);
+        removeBtn.setOnAction(e -> removeSelectedGuest());
+
+        HBox actionBar = new HBox(10, editBtn, confirmBtn, declineBtn, presentBtn, absentBtn, removeBtn);
         actionBar.setAlignment(Pos.CENTER_LEFT);
 
         card.getChildren().addAll(UiHelper.sectionHeading("Guest Directory"), filterBar, guestTable, actionBar);
@@ -248,9 +268,34 @@ public class GuestController {
         try {
             EventOption filterEv = filterEventBox.getValue();
             Long eventId = filterEv == null ? null : filterEv.eventId();
+            String typeStr = filterTypeBox.getValue();
+            GuestType typeFilter = (typeStr == null || "ALL".equals(typeStr))
+                    ? null : GuestType.valueOf(typeStr);
+            String invStr = filterInvitationBox.getValue();
+            InvitationStatus invFilter = (invStr == null || "ALL".equals(invStr))
+                    ? null : InvitationStatus.valueOf(invStr);
             guestTable.setItems(FXCollections.observableArrayList(
-                    guestManager.searchGuests(eventId, searchField.getText())));
+                    guestManager.searchGuests(eventId, searchField.getText(), typeFilter, invFilter)));
         } catch (SQLException | SecurityException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+        }
+    }
+
+    private void removeSelectedGuest() {
+        Guest selected = guestTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            UiHelper.showAlert(Alert.AlertType.WARNING, "Special Guests", "Select a guest to remove.");
+            return;
+        }
+        if (!UiHelper.confirmAction("Remove Guest", "Remove guest '" + selected.getFullName() + "'?")) {
+            return;
+        }
+        try {
+            if (guestManager.deleteGuest(selected.getGuestId())) {
+                refreshGuests();
+                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Special Guests", "Guest removed.");
+            }
+        } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
         }
     }
