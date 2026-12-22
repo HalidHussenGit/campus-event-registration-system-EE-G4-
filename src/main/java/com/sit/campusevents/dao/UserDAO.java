@@ -12,6 +12,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
 public class UserDAO {
 
@@ -51,7 +53,18 @@ public class UserDAO {
             statement.setString(4, student.getInstitutionalId());
             statement.setString(5, student.getDepartment());
 
-            statement.executeUpdate();
+            try {
+                statement.executeUpdate();
+            } catch (SQLException ex) {
+                if ("23000".equals(ex.getSQLState())) {
+                    String msg = ex.getMessage() != null ? ex.getMessage().toLowerCase() : "";
+                    if (msg.contains("institutional_id")) {
+                        throw new IllegalArgumentException("This institutional ID is already registered.");
+                    }
+                    throw new IllegalArgumentException("An account with this email already exists.");
+                }
+                throw ex;
+            }
 
             try (ResultSet keys = statement.getGeneratedKeys()) {
                 if (keys.next()) {
@@ -189,5 +202,44 @@ public void saveAdmin(Organizer organizer) throws SQLException {
         person.setAccountStatus(result.getString("account_status"));
 
         return person;
+    }
+
+    public boolean updateProfile(long userId, String fullName, String department) throws SQLException {
+        String sql = "UPDATE users SET full_name = ?, department = ? WHERE user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, fullName);
+            statement.setString(2, department);
+            statement.setLong(3, userId);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    public boolean updateAccountStatus(long userId, String accountStatus) throws SQLException {
+        String sql = "UPDATE users SET account_status = ? WHERE user_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, accountStatus);
+            statement.setLong(2, userId);
+            return statement.executeUpdate() > 0;
+        }
+    }
+
+    public List<Person> listAllUsers() throws SQLException {
+        String sql = """
+                SELECT user_id, full_name, email, password_hash,
+                       role, institutional_id, department, account_status
+                FROM users
+                ORDER BY user_id ASC
+                """;
+        List<Person> users = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+            while (result.next()) {
+                users.add(mapPerson(result));
+            }
+        }
+        return users;
     }
 }
