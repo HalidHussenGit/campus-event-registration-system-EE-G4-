@@ -15,6 +15,15 @@ public class Attendance {
     public Attendance(long attendanceId, long registrationId,
                       AttendanceStatus attendanceStatus,
                       long recordedBy, LocalDateTime markedAt) {
+        if (registrationId <= 0) {
+            throw new IllegalArgumentException("Valid registration ID is required.");
+        }
+        if (attendanceStatus == null) {
+            throw new IllegalArgumentException("Attendance status is required.");
+        }
+        if (recordedBy <= 0) {
+            throw new IllegalArgumentException("Valid recorder ID is required.");
+        }
 
         this.attendanceId = attendanceId;
         this.registrationId = registrationId;
@@ -46,6 +55,9 @@ public class Attendance {
 
     // Setters
     public void setAttendanceStatus(AttendanceStatus attendanceStatus) {
+        if (attendanceStatus == null) {
+            throw new IllegalArgumentException("Attendance status is required.");
+        }
         this.attendanceStatus = attendanceStatus;
     }
 
