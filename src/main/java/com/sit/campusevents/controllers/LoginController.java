@@ -145,13 +145,16 @@ private HBox createPage(VBox form) {
 
         Button loginButton = createPrimaryButton("Sign in");
 
-        loginButton.setOnAction(e ->
-                authenticate(
-                        emailField.getText(),
-                        passwordField.getText(),
-                        adminMode
-                )
-        );
+        Runnable doLogin = () -> {
+            String enteredEmail = emailField.getText();
+            String enteredPass = passwordField.getText();
+            passwordField.clear();
+            authenticate(enteredEmail, enteredPass, adminMode);
+        };
+
+        loginButton.setOnAction(e -> doLogin.run());
+        emailField.setOnAction(e -> passwordField.requestFocus());
+        passwordField.setOnAction(e -> doLogin.run());
 
         Button registerButton = new Button("Create an account");
         registerButton.setStyle(linkStyle());
@@ -236,10 +239,18 @@ private HBox createPage(VBox form) {
 
         Button createButton = createPrimaryButton("Create account");
 
-        createButton.setOnAction(e -> {
-
-            if (!passwordField.getText().equals(
-                    confirmField.getText())) {
+        Runnable doRegister = () -> {
+            String name = nameField.getText() == null ? "" : nameField.getText().trim();
+            String mail = emailField.getText() == null ? "" : emailField.getText().trim();
+            if (name.length() > 100) {
+                showAlert(Alert.AlertType.ERROR, "Full name cannot exceed 100 characters.");
+                return;
+            }
+            if (mail.length() > 150) {
+                showAlert(Alert.AlertType.ERROR, "Email cannot exceed 150 characters.");
+                return;
+            }
+            if (!passwordField.getText().equals(confirmField.getText())) {
                 showAlert(
                         Alert.AlertType.ERROR,
                         "The passwords do not match."
@@ -249,8 +260,8 @@ private HBox createPage(VBox form) {
 
             try {
                 authService.registerUser(
-                        nameField.getText(),
-                        emailField.getText(),
+                        name,
+                        mail,
                         passwordField.getText()
                 );
 
@@ -264,7 +275,10 @@ private HBox createPage(VBox form) {
             } catch (IllegalArgumentException | SQLException ex) {
                 showAlert(Alert.AlertType.ERROR, ex.getMessage());
             }
-        });
+        };
+
+        createButton.setOnAction(e -> doRegister.run());
+        confirmField.setOnAction(e -> doRegister.run());
 
         Button backButton = new Button("Back to login");
         backButton.setStyle(linkStyle());
