@@ -256,10 +256,16 @@ button.setOnAction(event -> {
 
         Label databaseStatus = new Label();
 
+        Button refreshButton = new Button("Refresh");
+        UiHelper.styleSecondaryButton(refreshButton);
+        refreshButton.setOnAction(e -> root.setCenter(createDashboardContent()));
+
         HBox headingRow = new HBox(
+                10,
                 headingSection,
                 new Region(),
-                databaseStatus
+                databaseStatus,
+                refreshButton
         );
 
         HBox.setHgrow(
@@ -374,7 +380,7 @@ button.setOnAction(event -> {
                         String.valueOf(c.getValue().waitlistedCount())));
                 waitCol.setPrefWidth(80);
 
-                overviewTable.getColumns().addAll(titleCol, catCol, statusCol, dateCol, confCol, waitCol);
+                overviewTable.getColumns().addAll(List.of(titleCol, catCol, statusCol, dateCol, confCol, waitCol));
                 overviewTable.setItems(FXCollections.observableArrayList(overviewRows));
                 overviewTable.setPrefHeight(260);
 
