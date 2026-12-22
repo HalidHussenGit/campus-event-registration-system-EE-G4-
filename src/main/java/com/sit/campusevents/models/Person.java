@@ -78,4 +78,13 @@ public abstract class Person {
     public void setAccountStatus(String accountStatus) {
         this.accountStatus = accountStatus;
     }
+
+    public boolean isActive() {
+        return "ACTIVE".equalsIgnoreCase(accountStatus);
+    }
+
+    @Override
+    public String toString() {
+        return fullName + " <" + email + "> [" + role + "]";
+    }
 }
