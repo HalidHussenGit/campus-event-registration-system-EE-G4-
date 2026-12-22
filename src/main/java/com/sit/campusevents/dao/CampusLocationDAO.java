@@ -182,6 +182,60 @@ public class CampusLocationDAO {
         }
     }
 
+    public boolean hasUpcomingPublishedEvents(long locationId) throws SQLException {
+        String sql = """
+                SELECT 1
+                FROM event_locations el
+                INNER JOIN events e ON e.event_id = el.event_id
+                WHERE el.location_id = ?
+                  AND e.event_status = 'PUBLISHED'
+                  AND e.end_datetime >= NOW()
+                LIMIT 1
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, locationId);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public List<Long> getAncestorAndDescendantIds(long locationId) throws SQLException {
+        String sql = """
+                WITH RECURSIVE
+                ancestors AS (
+                    SELECT location_id, parent_location_id FROM campus_locations WHERE location_id = ?
+                    UNION ALL
+                    SELECT p.location_id, p.parent_location_id
+                    FROM campus_locations p
+                    INNER JOIN ancestors a ON a.parent_location_id = p.location_id
+                ),
+                descendants AS (
+                    SELECT location_id FROM campus_locations WHERE location_id = ?
+                    UNION ALL
+                    SELECT c.location_id
+                    FROM campus_locations c
+                    INNER JOIN descendants d ON c.parent_location_id = d.location_id
+                )
+                SELECT location_id FROM ancestors
+                UNION
+                SELECT location_id FROM descendants
+                """;
+        List<Long> ids = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, locationId);
+            statement.setLong(2, locationId);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    ids.add(rs.getLong("location_id"));
+                }
+            }
+        }
+        return ids;
+    }
+
     public List<String> getAllowedLocationTypes() {
         List<String> defaults = List.of("BUILDING", "FLOOR", "ROOM", "ROOFTOP", "AREA");
         String sql = """
