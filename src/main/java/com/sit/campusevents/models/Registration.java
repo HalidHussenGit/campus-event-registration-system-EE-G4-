@@ -75,6 +75,21 @@ public class Registration {
     }
 
     public void setRegistrationStatus(RegistrationStatus registrationStatus) {
+        if (registrationStatus == null) {
+            throw new IllegalArgumentException("Registration status is required.");
+        }
         this.registrationStatus = registrationStatus;
+    }
+
+    public boolean isActive() {
+        return registrationStatus != null && registrationStatus.isActive();
+    }
+
+    public boolean isConfirmed() {
+        return registrationStatus == RegistrationStatus.CONFIRMED;
+    }
+
+    public boolean isWaitlisted() {
+        return registrationStatus == RegistrationStatus.WAITLISTED;
     }
 }
