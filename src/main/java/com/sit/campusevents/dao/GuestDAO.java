@@ -109,7 +109,25 @@ public class GuestDAO {
         }
     }
 
+    public boolean deleteGuest(long guestId) throws SQLException {
+        String sql = "DELETE FROM guests WHERE guest_id = ? AND attendance_status = 'NOT_MARKED'";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, guestId);
+            return stmt.executeUpdate() > 0;
+        }
+    }
+
     public List<Guest> searchGuests(Long eventIdFilter, String searchQuery) throws SQLException {
+        return searchGuests(eventIdFilter, searchQuery, null, null);
+    }
+
+    public List<Guest> searchGuests(
+            Long eventIdFilter,
+            String searchQuery,
+            GuestType typeFilter,
+            InvitationStatus invitationFilter
+    ) throws SQLException {
         StringBuilder sql = new StringBuilder("""
                 SELECT g.*, e.title AS event_title, u.full_name AS invited_by_name
                 FROM guests g
@@ -121,6 +139,14 @@ public class GuestDAO {
         if (eventIdFilter != null && eventIdFilter > 0) {
             sql.append(" AND g.event_id = ?");
             params.add(eventIdFilter);
+        }
+        if (typeFilter != null) {
+            sql.append(" AND g.guest_type = ?");
+            params.add(typeFilter.name());
+        }
+        if (invitationFilter != null) {
+            sql.append(" AND g.invitation_status = ?");
+            params.add(invitationFilter.name());
         }
         if (searchQuery != null && !searchQuery.isBlank()) {
             sql.append(" AND (LOWER(g.full_name) LIKE ? OR LOWER(COALESCE(g.email, '')) LIKE ? OR LOWER(COALESCE(g.organization, '')) LIKE ?)");
