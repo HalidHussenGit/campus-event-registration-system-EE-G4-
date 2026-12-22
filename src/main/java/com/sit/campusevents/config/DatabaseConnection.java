@@ -25,7 +25,7 @@ public class DatabaseConnection {
         }
 
         String url = "jdbc:mysql://" + host + ":" + port + "/" + dbName
-                + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+                + "?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=SERVER";
 
         return DriverManager.getConnection(url, user, password);
     }
