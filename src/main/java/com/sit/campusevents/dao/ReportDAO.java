@@ -222,4 +222,41 @@ public class ReportDAO {
         }
         return rows;
     }
+
+    public record OverallTotals(
+            int totalRegistrations,
+            int confirmedRegistrations,
+            int waitlistedRegistrations,
+            int totalGuests,
+            int presentStudents
+    ) {}
+
+    public OverallTotals getOverallTotals(long organizerId) throws SQLException {
+        String sql = """
+                SELECT
+                    (SELECT COUNT(*) FROM registrations r INNER JOIN events e ON e.event_id = r.event_id WHERE e.organizer_id = ?) AS total_regs,
+                    (SELECT COUNT(*) FROM registrations r INNER JOIN events e ON e.event_id = r.event_id WHERE e.organizer_id = ? AND r.registration_status = 'CONFIRMED') AS confirmed_regs,
+                    (SELECT COUNT(*) FROM registrations r INNER JOIN events e ON e.event_id = r.event_id WHERE e.organizer_id = ? AND r.registration_status = 'WAITLISTED') AS waitlisted_regs,
+                    (SELECT COUNT(*) FROM guests g INNER JOIN events e ON e.event_id = g.event_id WHERE e.organizer_id = ?) AS total_guests,
+                    (SELECT COUNT(*) FROM attendance a INNER JOIN registrations r ON r.registration_id = a.registration_id INNER JOIN events e ON e.event_id = r.event_id WHERE e.organizer_id = ? AND a.attendance_status = 'PRESENT') AS present_students
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement stmt = connection.prepareStatement(sql)) {
+            for (int i = 1; i <= 5; i++) {
+                stmt.setLong(i, organizerId);
+            }
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return new OverallTotals(
+                            rs.getInt("total_regs"),
+                            rs.getInt("confirmed_regs"),
+                            rs.getInt("waitlisted_regs"),
+                            rs.getInt("total_guests"),
+                            rs.getInt("present_students")
+                    );
+                }
+            }
+        }
+        return new OverallTotals(0, 0, 0, 0, 0);
+    }
 }
