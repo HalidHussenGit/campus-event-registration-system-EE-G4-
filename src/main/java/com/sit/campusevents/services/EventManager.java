@@ -45,6 +45,7 @@ public class EventManager {
         if (existing == null) {
             throw new IllegalArgumentException("Event not found.");
         }
+        validateStatusTransition(existing.getEventStatus(), newStatus);
         if (newStatus == EventStatus.PUBLISHED) {
             String overlapMsg = eventDAO.findOverlappingEventMessage(
                     existing.getLocationIds(),
@@ -57,6 +58,21 @@ public class EventManager {
             }
         }
         return eventDAO.updateEventStatus(eventId, newStatus);
+    }
+
+    private void validateStatusTransition(EventStatus current, EventStatus target) {
+        if (current == target) {
+            return;
+        }
+        if (current == EventStatus.COMPLETED) {
+            throw new IllegalStateException("A COMPLETED event cannot change status.");
+        }
+        if (current == EventStatus.CANCELLED) {
+            throw new IllegalStateException("A CANCELLED event cannot change status.");
+        }
+        if (current == EventStatus.DRAFT && target == EventStatus.COMPLETED) {
+            throw new IllegalStateException("A DRAFT event must be published before it can be marked COMPLETED.");
+        }
     }
 
     public List<Event> getAllEvents() throws SQLException {
