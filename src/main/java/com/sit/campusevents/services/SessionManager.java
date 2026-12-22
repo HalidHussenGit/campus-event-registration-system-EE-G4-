@@ -8,7 +8,7 @@ import com.sit.campusevents.models.UserRole;
  */
 public final class SessionManager {
 
-    private static Person currentUser;
+    private static volatile Person currentUser;
 
     private SessionManager() {
     }
@@ -26,35 +26,38 @@ public final class SessionManager {
     }
 
     public static boolean isOrganizer() {
-        if (currentUser == null || currentUser.getRole() == null) {
-            return false;
-        }
-        UserRole role = currentUser.getRole();
-        return role == UserRole.ADMIN || role == UserRole.ORGANIZER;
+        Person user = currentUser;
+        return user != null && user.getRole() != null && user.getRole().isOrganizerRole();
     }
 
     public static boolean isStudent() {
-        if (currentUser == null || currentUser.getRole() == null) {
-            return false;
-        }
-        UserRole role = currentUser.getRole();
-        return role == UserRole.USER || role == UserRole.STUDENT;
+        Person user = currentUser;
+        return user != null && user.getRole() != null && user.getRole().isStudentRole();
     }
 
     public static Person requireLoggedIn() {
-        if (currentUser == null) {
+        Person user = currentUser;
+        if (user == null) {
             throw new SecurityException("Authentication is required.");
         }
-        if (!"ACTIVE".equalsIgnoreCase(currentUser.getAccountStatus())) {
+        if (!user.isActive()) {
             throw new SecurityException("This account is inactive.");
         }
-        return currentUser;
+        return user;
     }
 
     public static Person requireOrganizer() {
         Person user = requireLoggedIn();
-        if (!isOrganizer()) {
+        if (user.getRole() == null || !user.getRole().isOrganizerRole()) {
             throw new SecurityException("Access denied: organizer privileges are required.");
+        }
+        return user;
+    }
+
+    public static Person requireActiveStudent() {
+        Person user = requireLoggedIn();
+        if (user.getRole() == null || !user.getRole().isStudentRole()) {
+            throw new SecurityException("Access denied: student account is required.");
         }
         return user;
     }
