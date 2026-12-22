@@ -50,9 +50,15 @@ public class RegistrationManager {
         if (attendeeName == null || attendeeName.isBlank()) {
             throw new IllegalArgumentException("Attendee name is required.");
         }
+        if (attendeeName.trim().length() > 100) {
+            throw new IllegalArgumentException("Attendee name cannot exceed 100 characters.");
+        }
         if (attendeeEmail == null || !attendeeEmail.trim().matches(
                 "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
             throw new IllegalArgumentException("A valid attendee email address is required.");
+        }
+        if (attendeeEmail.trim().length() > 150) {
+            throw new IllegalArgumentException("Attendee email cannot exceed 150 characters.");
         }
         String cleanPhone = attendeePhone == null ? null : attendeePhone.trim();
         if (cleanPhone != null && cleanPhone.length() > 30) {
@@ -109,6 +115,25 @@ public class RegistrationManager {
     ) throws SQLException {
         SessionManager.requireOrganizer();
         return registrationDAO.getRegistrationDetails(eventIdFilter, statusFilter);
+    }
+
+    public List<RegistrationDAO.RegistrationDetail> searchRegistrationsForOrganizer(
+            Long eventIdFilter,
+            RegistrationStatus statusFilter,
+            String searchQuery
+    ) throws SQLException {
+        SessionManager.requireOrganizer();
+        List<RegistrationDAO.RegistrationDetail> all =
+                registrationDAO.getRegistrationDetails(eventIdFilter, statusFilter);
+        if (searchQuery == null || searchQuery.isBlank()) {
+            return all;
+        }
+        String q = searchQuery.trim().toLowerCase();
+        return all.stream()
+                .filter(r -> (r.attendeeName() != null && r.attendeeName().toLowerCase().contains(q))
+                        || (r.attendeeEmail() != null && r.attendeeEmail().toLowerCase().contains(q))
+                        || (r.bookingReference() != null && r.bookingReference().toLowerCase().contains(q)))
+                .toList();
     }
 
     public boolean hasActiveRegistration(String attendeeEmail, long eventId) throws SQLException {
