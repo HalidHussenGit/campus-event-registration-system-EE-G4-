@@ -115,6 +115,10 @@ public class GuestManager {
                 && existing.getAttendanceStatus() == GuestAttendanceStatus.PRESENT) {
             throw new IllegalStateException("An attending guest cannot decline the invitation.");
         }
+        if (status == InvitationStatus.CONFIRMED
+                && existing.getInvitationStatus() == InvitationStatus.DECLINED) {
+            throw new IllegalStateException("A declined invitation cannot be confirmed.");
+        }
         return guestDAO.updateInvitationStatus(guestId, status);
     }
 
@@ -134,9 +138,33 @@ public class GuestManager {
         return guestDAO.updateAttendanceStatus(guestId, status);
     }
 
-    public List<Guest> searchGuests(Long eventIdFilter, String searchQuery) throws SQLException {
+    public boolean deleteGuest(long guestId) throws SQLException {
         SessionManager.requireOrganizer();
-        return guestDAO.searchGuests(eventIdFilter, searchQuery);
+        if (guestId <= 0) {
+            throw new IllegalArgumentException("Valid guest ID is required.");
+        }
+        Guest existing = guestDAO.getGuestById(guestId);
+        if (existing == null) {
+            return false;
+        }
+        if (existing.getAttendanceStatus() != GuestAttendanceStatus.NOT_MARKED) {
+            throw new IllegalStateException("Cannot remove a guest whose attendance has already been marked.");
+        }
+        return guestDAO.deleteGuest(guestId);
+    }
+
+    public List<Guest> searchGuests(Long eventIdFilter, String searchQuery) throws SQLException {
+        return searchGuests(eventIdFilter, searchQuery, null, null);
+    }
+
+    public List<Guest> searchGuests(
+            Long eventIdFilter,
+            String searchQuery,
+            GuestType typeFilter,
+            InvitationStatus invitationFilter
+    ) throws SQLException {
+        SessionManager.requireOrganizer();
+        return guestDAO.searchGuests(eventIdFilter, searchQuery, typeFilter, invitationFilter);
     }
 
     private String validateRequiredName(String fullName) {
