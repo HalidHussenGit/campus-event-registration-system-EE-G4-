@@ -115,6 +115,38 @@ public class TicketTypeDAO {
         return list;
     }
 
+    public int getTotalTicketCapacityForEvent(long eventId) throws SQLException {
+        String sql = "SELECT COALESCE(SUM(ticket_capacity), 0) FROM ticket_types WHERE event_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, eventId);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    public boolean deleteTicketType(long ticketTypeId, long eventId) throws SQLException {
+        String checkRegSql = "SELECT COUNT(*) FROM registrations WHERE ticket_type_id = ? AND event_id = ?";
+        String deleteSql = "DELETE FROM ticket_types WHERE ticket_type_id = ? AND event_id = ?";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            try (PreparedStatement checkStmt = connection.prepareStatement(checkRegSql)) {
+                checkStmt.setLong(1, ticketTypeId);
+                checkStmt.setLong(2, eventId);
+                try (ResultSet rs = checkStmt.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        throw new IllegalStateException("Cannot delete a ticket type with existing registrations.");
+                    }
+                }
+            }
+            try (PreparedStatement delStmt = connection.prepareStatement(deleteSql)) {
+                delStmt.setLong(1, ticketTypeId);
+                delStmt.setLong(2, eventId);
+                return delStmt.executeUpdate() > 0;
+            }
+        }
+    }
+
     private TicketType mapTicketType(ResultSet rs) throws SQLException {
         Timestamp created = rs.getTimestamp("created_at");
         TicketType ticket = new TicketType(
