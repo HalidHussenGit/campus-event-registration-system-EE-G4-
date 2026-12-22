@@ -12,7 +12,9 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class EventDAO {
 
@@ -257,7 +259,19 @@ public class EventDAO {
         if (locationIds == null || locationIds.isEmpty()) {
             return null;
         }
-        String placeholders = String.join(",", locationIds.stream().map(id -> "?").toList());
+        CampusLocationDAO locationDAO = new CampusLocationDAO();
+        Set<Long> effectiveLocationIds = new LinkedHashSet<>();
+        for (Long locId : locationIds) {
+            if (locId != null && locId > 0) {
+                effectiveLocationIds.add(locId);
+                effectiveLocationIds.addAll(locationDAO.getAncestorAndDescendantIds(locId));
+            }
+        }
+        if (effectiveLocationIds.isEmpty()) {
+            return null;
+        }
+
+        String placeholders = String.join(",", effectiveLocationIds.stream().map(id -> "?").toList());
         StringBuilder sql = new StringBuilder("""
                 SELECT e.title, c.location_name, e.start_datetime, e.end_datetime
                 FROM events e
@@ -277,7 +291,7 @@ public class EventDAO {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql.toString())) {
             int idx = 1;
-            for (Long locId : locationIds) {
+            for (Long locId : effectiveLocationIds) {
                 statement.setLong(idx++, locId);
             }
             statement.setTimestamp(idx++, Timestamp.valueOf(end));
@@ -288,12 +302,50 @@ public class EventDAO {
             try (ResultSet rs = statement.executeQuery()) {
                 if (rs.next()) {
                     return "Venue '" + rs.getString("location_name")
-                            + "' is already booked by '" + rs.getString("title")
+                            + "' (or its parent/child space) is already booked by '" + rs.getString("title")
                             + "' during this schedule.";
                 }
             }
         }
         return null;
+    }
+
+    public boolean deleteDraftEvent(long eventId) throws SQLException {
+        String checkRegSql = "SELECT COUNT(*) FROM registrations WHERE event_id = ?";
+        String deleteTicketsSql = "DELETE FROM ticket_types WHERE event_id = ?";
+        String deleteGuestsSql = "DELETE FROM guests WHERE event_id = ?";
+        String deleteEventSql = "DELETE FROM events WHERE event_id = ? AND event_status = 'DRAFT'";
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement checkStmt = connection.prepareStatement(checkRegSql)) {
+                    checkStmt.setLong(1, eventId);
+                    try (ResultSet rs = checkStmt.executeQuery()) {
+                        if (rs.next() && rs.getInt(1) > 0) {
+                            throw new IllegalStateException("Cannot delete an event that has registrations.");
+                        }
+                    }
+                }
+                try (PreparedStatement delT = connection.prepareStatement(deleteTicketsSql)) {
+                    delT.setLong(1, eventId);
+                    delT.executeUpdate();
+                }
+                try (PreparedStatement delG = connection.prepareStatement(deleteGuestsSql)) {
+                    delG.setLong(1, eventId);
+                    delG.executeUpdate();
+                }
+                int deleted;
+                try (PreparedStatement delE = connection.prepareStatement(deleteEventSql)) {
+                    delE.setLong(1, eventId);
+                    deleted = delE.executeUpdate();
+                }
+                connection.commit();
+                return deleted > 0;
+            } catch (SQLException | RuntimeException ex) {
+                connection.rollback();
+                throw ex;
+            }
+        }
     }
 
     private void insertEventLocations(
