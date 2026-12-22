@@ -2,6 +2,7 @@
 package com.sit.campusevents;
 
 import com.sit.campusevents.controllers.LoginController;
+import com.sit.campusevents.services.SessionManager;
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
@@ -26,6 +27,7 @@ public class MainApp extends Application {
         primaryStage.setMinWidth(1000);
         primaryStage.setMinHeight(680);
 
+        primaryStage.setOnCloseRequest(e -> SessionManager.clearSession());
         primaryStage.setScene(scene);
         primaryStage.centerOnScreen();
         primaryStage.show();
