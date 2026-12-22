@@ -30,6 +30,7 @@ public class VenueController {
 
     private final ScrollPane root = new ScrollPane();
     private final TableView<CampusLocation> locationTable = new TableView<>();
+    private final TextField searchField = new TextField();
     private final CheckBox activeOnlyCheck = new CheckBox("Active locations only");
 
     private final TextField nameField = new TextField();
@@ -74,6 +75,11 @@ public class VenueController {
         VBox card = UiHelper.createCard();
         card.setPadding(new Insets(20));
 
+        searchField.setPromptText("Search by name or type...");
+        searchField.setPrefWidth(220);
+        UiHelper.styleInput(searchField);
+        searchField.textProperty().addListener((obs, o, n) -> refreshTable());
+
         activeOnlyCheck.setOnAction(e -> refreshTable());
 
         Button editSelectedBtn = new Button("Edit Selected");
@@ -84,7 +90,7 @@ public class VenueController {
         UiHelper.styleSecondaryButton(toggleActiveBtn);
         toggleActiveBtn.setOnAction(e -> toggleActiveSelected());
 
-        HBox toolbar = new HBox(12, activeOnlyCheck, editSelectedBtn, toggleActiveBtn);
+        HBox toolbar = new HBox(12, searchField, activeOnlyCheck, editSelectedBtn, toggleActiveBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
         TableColumn<CampusLocation, String> pathCol = new TableColumn<>("Hierarchy");
@@ -114,7 +120,7 @@ public class VenueController {
         statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().isActive() ? "ACTIVE" : "INACTIVE"));
         statusCol.setPrefWidth(90);
 
-        locationTable.getColumns().addAll(pathCol, nameCol, typeCol, parentCol, descCol, statusCol);
+        locationTable.getColumns().addAll(List.of(pathCol, nameCol, typeCol, parentCol, descCol, statusCol));
         locationTable.setPrefHeight(280);
         locationTable.setPlaceholder(new Label("No campus locations found."));
 
@@ -176,18 +182,49 @@ public class VenueController {
     private void refreshTable() {
         try {
             List<CampusLocation> all = locationManager.getAllLocations();
-            List<CampusLocation> displayed = activeOnlyCheck.isSelected()
-                    ? all.stream().filter(CampusLocation::isActive).toList()
-                    : all;
+            String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase();
+            List<CampusLocation> displayed = all.stream()
+                    .filter(loc -> !activeOnlyCheck.isSelected() || loc.isActive())
+                    .filter(loc -> query.isEmpty()
+                            || loc.getLocationName().toLowerCase().contains(query)
+                            || loc.getLocationType().toLowerCase().contains(query)
+                            || (loc.getHierarchyPath() != null && loc.getHierarchyPath().toLowerCase().contains(query)))
+                    .toList();
             locationTable.setItems(FXCollections.observableArrayList(displayed));
 
-            List<CampusLocation> parentChoices = new java.util.ArrayList<>();
-            parentChoices.add(null);
-            parentChoices.addAll(all);
-            parentBox.setItems(FXCollections.observableArrayList(parentChoices));
+            refreshParentChoices(all, editingLocation);
         } catch (SQLException | SecurityException ex) {
             UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues", ex.getMessage());
         }
+    }
+
+    private void refreshParentChoices(List<CampusLocation> all, CampusLocation editing) {
+        List<CampusLocation> parentChoices = new java.util.ArrayList<>();
+        parentChoices.add(null);
+        for (CampusLocation candidate : all) {
+            if (editing != null && isSelfOrDescendant(all, candidate, editing.getLocationId())) {
+                continue;
+            }
+            parentChoices.add(candidate);
+        }
+        parentBox.setItems(FXCollections.observableArrayList(parentChoices));
+    }
+
+    private boolean isSelfOrDescendant(List<CampusLocation> all, CampusLocation candidate, long ancestorId) {
+        Long currentId = candidate.getLocationId();
+        int guard = 0;
+        while (currentId != null && guard++ < 100) {
+            if (currentId == ancestorId) {
+                return true;
+            }
+            Long lookupId = currentId;
+            currentId = all.stream()
+                    .filter(l -> l.getLocationId() == lookupId)
+                    .map(CampusLocation::getParentLocationId)
+                    .findFirst()
+                    .orElse(null);
+        }
+        return false;
     }
 
     private void startEditSelected() {
@@ -197,6 +234,7 @@ public class VenueController {
             return;
         }
         editingLocation = selected;
+        refreshParentChoices(locationTable.getItems(), editingLocation);
         formModeLabel.setText("Edit Location #" + selected.getLocationId());
         saveButton.setText("Save Changes");
         nameField.setText(selected.getLocationName());
@@ -226,7 +264,7 @@ public class VenueController {
             refreshTable();
             UiHelper.showAlert(Alert.AlertType.INFORMATION, "SIT Venues",
                     "Location '" + selected.getLocationName() + "' is now " + (newState ? "ACTIVE" : "INACTIVE") + ".");
-        } catch (SQLException | IllegalArgumentException | SecurityException ex) {
+        } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues", ex.getMessage());
         }
     }
