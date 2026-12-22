@@ -1,6 +1,7 @@
 package com.sit.campusevents.services;
 
 import com.sit.campusevents.dao.AttendanceDAO;
+import com.sit.campusevents.dao.UserDAO;
 import com.sit.campusevents.models.Attendance;
 import com.sit.campusevents.models.AttendanceStatus;
 import com.sit.campusevents.models.Person;
@@ -11,6 +12,7 @@ import java.util.List;
 public class AttendanceManager {
 
     private final AttendanceDAO attendanceDAO = new AttendanceDAO();
+    private final UserDAO userDAO = new UserDAO();
 
     public void recordAttendance(Attendance attendance) throws SQLException {
         SessionManager.requireOrganizer();
@@ -39,6 +41,11 @@ public class AttendanceManager {
             throw new IllegalArgumentException("Attendance status is required.");
         }
         long markerId = recordedBy > 0 ? recordedBy : organizer.getUserId();
+        Person marker = userDAO.findById(markerId);
+        if (marker == null || !marker.isActive()
+                || marker.getRole() == null || !marker.getRole().isOrganizerRole()) {
+            throw new IllegalArgumentException("Recorded-by user must be an active organizer.");
+        }
         return attendanceDAO.upsertAttendance(registrationId, status, markerId);
     }
 
