@@ -15,7 +15,7 @@ public class LocationManager {
     }
 
     public List<CampusLocation> getAllLocations() throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         return locationDAO.getAllLocations();
     }
 
@@ -30,7 +30,7 @@ public class LocationManager {
             String description,
             boolean active
     ) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         validateLocationInputs(null, parentLocationId, name, type, description, active);
 
         CampusLocation location = new CampusLocation(0, parentLocationId, name.trim(), type.trim().toUpperCase(), null);
@@ -55,7 +55,7 @@ public class LocationManager {
             String description,
             boolean active
     ) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         if (locationId <= 0) {
             throw new IllegalArgumentException("Invalid location ID.");
         }
@@ -87,7 +87,7 @@ public class LocationManager {
     }
 
     public boolean setLocationActive(long locationId, boolean active) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         if (locationId <= 0) {
             throw new IllegalArgumentException("Invalid location ID.");
         }
