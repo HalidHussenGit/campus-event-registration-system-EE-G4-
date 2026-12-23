@@ -110,6 +110,7 @@ public class DashboardController {
 
         String[] menuItems = {
                 "Dashboard",
+                "Event Requests",
                 "Events",
                 "SIT Venues",
                 "Registrations",
@@ -131,6 +132,7 @@ button.setOnAction(event -> {
 
     switch (item) {
         case "Dashboard" -> root.setCenter(createDashboardContent());
+        case "Event Requests" -> root.setCenter(new AdminEventRequestsController().getView());
         case "Events" -> root.setCenter(new EventController(organizerId).getView());
         case "SIT Venues" -> root.setCenter(new VenueController().getView());
         case "Registrations" -> root.setCenter(new RegistrationController(organizerId).getView());
