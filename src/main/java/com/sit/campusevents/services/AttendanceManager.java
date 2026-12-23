@@ -1,10 +1,12 @@
 package com.sit.campusevents.services;
 
 import com.sit.campusevents.dao.AttendanceDAO;
+import com.sit.campusevents.dao.RegistrationDAO;
 import com.sit.campusevents.dao.UserDAO;
 import com.sit.campusevents.models.Attendance;
 import com.sit.campusevents.models.AttendanceStatus;
 import com.sit.campusevents.models.Person;
+import com.sit.campusevents.models.Registration;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -12,19 +14,19 @@ import java.util.List;
 public class AttendanceManager {
 
     private final AttendanceDAO attendanceDAO = new AttendanceDAO();
+    private final RegistrationDAO registrationDAO = new RegistrationDAO();
     private final UserDAO userDAO = new UserDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
 
     public void recordAttendance(Attendance attendance) throws SQLException {
-        SessionManager.requireOrganizer();
         if (attendance == null) {
             throw new IllegalArgumentException("Attendance record is required.");
         }
+        Person current = SessionManager.requireLoggedIn();
         markAttendance(
                 attendance.getRegistrationId(),
                 attendance.getAttendanceStatus(),
-                attendance.getRecordedBy() > 0
-                        ? attendance.getRecordedBy()
-                        : SessionManager.requireOrganizer().getUserId()
+                attendance.getRecordedBy() > 0 ? attendance.getRecordedBy() : current.getUserId()
         );
     }
 
@@ -33,27 +35,38 @@ public class AttendanceManager {
             AttendanceStatus status,
             long recordedBy
     ) throws SQLException {
-        Person organizer = SessionManager.requireOrganizer();
+        Person current = SessionManager.requireLoggedIn();
         if (registrationId <= 0) {
             throw new IllegalArgumentException("Valid registration ID is required.");
         }
         if (status == null) {
             throw new IllegalArgumentException("Attendance status is required.");
         }
-        long markerId = recordedBy > 0 ? recordedBy : organizer.getUserId();
+        Registration registration = registrationDAO.getRegistrationById(registrationId);
+        if (registration == null) {
+            if (!SessionManager.isAdmin()) {
+                throw new SecurityException("Access denied.");
+            }
+            throw new IllegalArgumentException("Registration not found.");
+        }
+        organizerService.requireEventAccess(registration.getEventId());
+
+        long markerId = recordedBy > 0 ? recordedBy : current.getUserId();
         Person marker = userDAO.findById(markerId);
-        if (marker == null || !marker.isActive()
-                || marker.getRole() == null || !marker.getRole().isOrganizerRole()) {
+        boolean markerAllowed = marker != null && marker.isActive()
+                && ((marker.getRole() != null && marker.getRole().isOrganizerRole())
+                || organizerService.isActiveOrganizer(registration.getEventId(), marker.getUserId()));
+        if (!markerAllowed) {
             throw new IllegalArgumentException("Recorded-by user must be an active organizer.");
         }
         return attendanceDAO.upsertAttendance(registrationId, status, markerId);
     }
 
     public List<Attendance> getEventAttendance(long eventId) throws SQLException {
-        SessionManager.requireOrganizer();
         if (eventId <= 0) {
             throw new IllegalArgumentException("Valid event ID is required.");
         }
+        organizerService.requireEventAccess(eventId);
         return attendanceDAO.getEventAttendance(eventId);
     }
 
@@ -61,10 +74,10 @@ public class AttendanceManager {
             long eventId,
             String searchQuery
     ) throws SQLException {
-        SessionManager.requireOrganizer();
         if (eventId <= 0) {
             throw new IllegalArgumentException("Valid event ID is required.");
         }
+        organizerService.requireEventAccess(eventId);
         return attendanceDAO.getConfirmedAttendeesForEvent(eventId, searchQuery);
     }
 
