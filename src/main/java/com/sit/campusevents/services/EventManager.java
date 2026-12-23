@@ -2,6 +2,9 @@ package com.sit.campusevents.services;
 
 import com.sit.campusevents.dao.CampusLocationDAO;
 import com.sit.campusevents.dao.EventDAO;
+import com.sit.campusevents.dao.EventOrganizerDAO;
+import com.sit.campusevents.dao.EventRequestDAO;
+import com.sit.campusevents.dao.TicketTypeDAO;
 import com.sit.campusevents.dao.UserDAO;
 import com.sit.campusevents.models.Event;
 import com.sit.campusevents.models.EventStatus;
@@ -19,34 +22,39 @@ public class EventManager {
     private final EventDAO eventDAO = new EventDAO();
     private final CampusLocationDAO locationDAO = new CampusLocationDAO();
     private final UserDAO userDAO = new UserDAO();
+    private final EventOrganizerDAO eventOrganizerDAO = new EventOrganizerDAO();
+    private final EventRequestDAO eventRequestDAO = new EventRequestDAO();
+    private final TicketTypeDAO ticketTypeDAO = new TicketTypeDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
 
-    // Create and save a new event
+    // Create and save a new event (Super Admin direct creation)
     public void createEvent(Event event) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         validateEvent(event, null);
         eventDAO.saveEvent(event);
     }
 
     public void updateEvent(Event event) throws SQLException {
-        SessionManager.requireOrganizer();
         if (event == null || event.getEventId() <= 0) {
             throw new IllegalArgumentException("Valid event ID is required.");
         }
+        organizerService.requireEventAccess(event.getEventId());
         validateEvent(event, event.getEventId());
         eventDAO.updateEvent(event);
     }
 
     public boolean changeEventStatus(long eventId, EventStatus newStatus) throws SQLException {
-        SessionManager.requireOrganizer();
         if (eventId <= 0 || newStatus == null) {
             throw new IllegalArgumentException("Valid event ID and status are required.");
         }
+        organizerService.requireEventAccess(eventId);
         Event existing = eventDAO.getEventById(eventId);
         if (existing == null) {
             throw new IllegalArgumentException("Event not found.");
         }
         validateStatusTransition(existing.getEventStatus(), newStatus);
         if (newStatus == EventStatus.PUBLISHED) {
+            validatePublishRequirements(existing);
             String overlapMsg = eventDAO.findOverlappingEventMessage(
                     existing.getLocationIds(),
                     existing.getStartDateTime(),
@@ -58,6 +66,32 @@ public class EventManager {
             }
         }
         return eventDAO.updateEventStatus(eventId, newStatus);
+    }
+
+    private void validatePublishRequirements(Event event) throws SQLException {
+        if (event.getTitle() == null || event.getTitle().isBlank()) {
+            throw new IllegalStateException("Event title is required before publishing.");
+        }
+        if (event.getDescription() == null || event.getDescription().isBlank()) {
+            throw new IllegalStateException("Event description is required before publishing.");
+        }
+        if (event.getStartDateTime() == null || event.getEndDateTime() == null
+                || event.getRegistrationDeadline() == null
+                || !event.getEndDateTime().isAfter(event.getStartDateTime())
+                || event.getRegistrationDeadline().isAfter(event.getStartDateTime())) {
+            throw new IllegalStateException("Valid event schedule and registration deadline are required before publishing.");
+        }
+        if (event.getLocationIds() == null || event.getLocationIds().isEmpty()
+                || !locationDAO.allLocationsExistAndActive(event.getLocationIds())) {
+            throw new IllegalStateException("At least one active campus venue is required before publishing.");
+        }
+        if (event.getCapacity() < 1) {
+            throw new IllegalStateException("Event capacity must be at least 1 before publishing.");
+        }
+        if (eventRequestDAO.isTicketRequiredForApprovedEvent(event.getEventId())
+                && ticketTypeDAO.getTicketTypesByEvent(event.getEventId()).isEmpty()) {
+            throw new IllegalStateException("Create at least one ticket type before publishing this ticketed event.");
+        }
     }
 
     private void validateStatusTransition(EventStatus current, EventStatus target) {
@@ -76,17 +110,20 @@ public class EventManager {
     }
 
     public List<Event> getAllEvents() throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         return eventDAO.getAllEvents();
     }
 
     public List<Event> getOrganizerEvents(long organizerId, String searchQuery, EventStatus statusFilter) throws SQLException {
-        SessionManager.requireOrganizer();
-        return eventDAO.searchOrganizerEvents(organizerId, searchQuery, statusFilter);
+        Person current = SessionManager.requireLoggedIn();
+        if (current.getRole() == UserRole.ADMIN) {
+            return eventDAO.searchOrganizerEvents(organizerId, searchQuery, statusFilter);
+        }
+        return eventOrganizerDAO.getManagedEventsAsEvents(current.getUserId(), searchQuery, statusFilter);
     }
 
     public Event getEventByIdForOrganizer(long eventId) throws SQLException {
-        SessionManager.requireOrganizer();
+        organizerService.requireEventAccess(eventId);
         return eventDAO.getEventById(eventId);
     }
 
@@ -123,8 +160,12 @@ public class EventManager {
             throw new IllegalArgumentException("A valid organizer is required.");
         }
         Person organizer = userDAO.findById(event.getOrganizerId());
-        if (organizer == null || !"ACTIVE".equalsIgnoreCase(organizer.getAccountStatus())
-                || (organizer.getRole() != UserRole.ADMIN && organizer.getRole() != UserRole.ORGANIZER)) {
+        boolean isAdminOrRole = organizer != null && organizer.isActive()
+                && organizer.getRole() != null && organizer.getRole().isOrganizerRole();
+        boolean isAssignedOrganizer = organizer != null && organizer.isActive()
+                && excludeEventId != null
+                && eventOrganizerDAO.isActiveOrganizer(excludeEventId, organizer.getUserId());
+        if (!isAdminOrRole && !isAssignedOrganizer) {
             throw new IllegalArgumentException("Organizer reference is invalid or inactive.");
         }
 
