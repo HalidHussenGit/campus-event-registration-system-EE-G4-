@@ -25,13 +25,13 @@ public class UserManager {
     }
 
     public List<Person> listAllUsers() throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         return userDAO.listAllUsers();
     }
 
     public boolean updateProfile(long userId, String fullName, String department) throws SQLException {
         Person current = SessionManager.requireLoggedIn();
-        if (current.getUserId() != userId && !SessionManager.isOrganizer()) {
+        if (current.getUserId() != userId && !SessionManager.isAdmin()) {
             throw new SecurityException("Access denied: you can only update your own profile.");
         }
         if (fullName == null || fullName.isBlank()) {
@@ -49,7 +49,7 @@ public class UserManager {
     }
 
     public boolean setAccountStatus(long userId, String status) throws SQLException {
-        Person organizer = SessionManager.requireOrganizer();
+        Person organizer = SessionManager.requireAdmin();
         if (userId <= 0) {
             throw new IllegalArgumentException("Invalid user ID.");
         }
