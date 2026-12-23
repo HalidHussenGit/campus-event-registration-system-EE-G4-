@@ -14,6 +14,7 @@ import java.util.List;
 public class RegistrationManager {
 
     private final RegistrationDAO registrationDAO = new RegistrationDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
 
     public Registration registerStudent(
             Person student,
@@ -82,7 +83,9 @@ public class RegistrationManager {
             return new RegistrationDAO.CancelResult(false, null);
         }
         boolean isOwner = existing.getUserId() != null && existing.getUserId() == current.getUserId();
-        if (!isOwner && !SessionManager.isOrganizer()) {
+        boolean isEventManager = SessionManager.isAdmin()
+                || organizerService.isActiveOrganizer(existing.getEventId(), current.getUserId());
+        if (!isOwner && !isEventManager) {
             throw new SecurityException("You can only cancel your own registrations.");
         }
         return registrationDAO.cancelAndPromoteTransactional(registrationId);
@@ -94,7 +97,7 @@ public class RegistrationManager {
 
     public List<Registration> getRegistrationsByUser(long userId) throws SQLException {
         Person current = SessionManager.requireLoggedIn();
-        if (current.getUserId() != userId && !SessionManager.isOrganizer()) {
+        if (current.getUserId() != userId && !SessionManager.isAdmin()) {
             throw new SecurityException("Access denied.");
         }
         return registrationDAO.getRegistrationsByUser(userId);
@@ -103,7 +106,7 @@ public class RegistrationManager {
     public List<RegistrationDAO.RegistrationDetail> getRegistrationHistoryForUser(long userId)
             throws SQLException {
         Person current = SessionManager.requireLoggedIn();
-        if (current.getUserId() != userId && !SessionManager.isOrganizer()) {
+        if (current.getUserId() != userId && !SessionManager.isAdmin()) {
             throw new SecurityException("Access denied.");
         }
         return registrationDAO.getRegistrationDetailsByUser(userId);
@@ -113,7 +116,7 @@ public class RegistrationManager {
             Long eventIdFilter,
             RegistrationStatus statusFilter
     ) throws SQLException {
-        SessionManager.requireOrganizer();
+        requireRegistrationQueryAccess(eventIdFilter);
         return registrationDAO.getRegistrationDetails(eventIdFilter, statusFilter);
     }
 
@@ -122,7 +125,7 @@ public class RegistrationManager {
             RegistrationStatus statusFilter,
             String searchQuery
     ) throws SQLException {
-        SessionManager.requireOrganizer();
+        requireRegistrationQueryAccess(eventIdFilter);
         List<RegistrationDAO.RegistrationDetail> all =
                 registrationDAO.getRegistrationDetails(eventIdFilter, statusFilter);
         if (searchQuery == null || searchQuery.isBlank()) {
@@ -134,6 +137,14 @@ public class RegistrationManager {
                         || (r.attendeeEmail() != null && r.attendeeEmail().toLowerCase().contains(q))
                         || (r.bookingReference() != null && r.bookingReference().toLowerCase().contains(q)))
                 .toList();
+    }
+
+    private void requireRegistrationQueryAccess(Long eventIdFilter) throws SQLException {
+        if (eventIdFilter != null && eventIdFilter > 0) {
+            organizerService.requireEventAccess(eventIdFilter);
+        } else {
+            SessionManager.requireAdmin();
+        }
     }
 
     public boolean hasActiveRegistration(String attendeeEmail, long eventId) throws SQLException {
@@ -149,7 +160,7 @@ public class RegistrationManager {
     }
 
     public List<Registration> getAllRegistrations() throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireAdmin();
         return registrationDAO.getAllRegistrations();
     }
 }
