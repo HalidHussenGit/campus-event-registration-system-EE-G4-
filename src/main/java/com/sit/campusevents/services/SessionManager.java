@@ -25,6 +25,11 @@ public final class SessionManager {
         return currentUser != null;
     }
 
+    public static boolean isAdmin() {
+        Person user = currentUser;
+        return user != null && user.getRole() == UserRole.ADMIN;
+    }
+
     public static boolean isOrganizer() {
         Person user = currentUser;
         return user != null && user.getRole() != null && user.getRole().isOrganizerRole();
@@ -42,6 +47,14 @@ public final class SessionManager {
         }
         if (!user.isActive()) {
             throw new SecurityException("This account is inactive.");
+        }
+        return user;
+    }
+
+    public static Person requireAdmin() {
+        Person user = requireLoggedIn();
+        if (user.getRole() != UserRole.ADMIN) {
+            throw new SecurityException("Access denied: Super Admin privileges are required.");
         }
         return user;
     }
