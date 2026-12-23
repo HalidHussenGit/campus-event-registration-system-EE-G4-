@@ -13,9 +13,13 @@ public class TicketTypeManager {
 
     private final TicketTypeDAO ticketTypeDAO = new TicketTypeDAO();
     private final EventDAO eventDAO = new EventDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
 
     public TicketType createTicketType(TicketType ticketType) throws SQLException {
-        SessionManager.requireOrganizer();
+        if (ticketType == null || ticketType.getEventId() <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
+        organizerService.requireEventAccess(ticketType.getEventId());
         validateTicketType(ticketType, false);
         try {
             return ticketTypeDAO.createTicketType(ticketType);
@@ -28,7 +32,10 @@ public class TicketTypeManager {
     }
 
     public TicketType updateTicketType(TicketType ticketType) throws SQLException {
-        SessionManager.requireOrganizer();
+        if (ticketType == null || ticketType.getEventId() <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
+        organizerService.requireEventAccess(ticketType.getEventId());
         validateTicketType(ticketType, true);
         try {
             return ticketTypeDAO.updateTicketType(ticketType);
@@ -112,10 +119,10 @@ public class TicketTypeManager {
     }
 
     public boolean deleteTicketType(long ticketTypeId, long eventId) throws SQLException {
-        SessionManager.requireOrganizer();
         if (ticketTypeId <= 0 || eventId <= 0) {
             throw new IllegalArgumentException("Valid ticket type and event IDs are required.");
         }
+        organizerService.requireEventAccess(eventId);
         return ticketTypeDAO.deleteTicketType(ticketTypeId, eventId);
     }
 }
