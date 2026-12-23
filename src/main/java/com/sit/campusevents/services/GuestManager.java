@@ -15,6 +15,7 @@ public class GuestManager {
 
     private final GuestDAO guestDAO = new GuestDAO();
     private final EventDAO eventDAO = new EventDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
 
     public Guest addGuest(
             long eventId,
@@ -24,7 +25,7 @@ public class GuestManager {
             String organization,
             GuestType guestType
     ) throws SQLException {
-        Person organizer = SessionManager.requireOrganizer();
+        Person organizer = organizerService.requireEventAccess(eventId);
 
         if (eventId <= 0 || eventDAO.getEventById(eventId) == null) {
             throw new IllegalArgumentException("Please select a valid event.");
@@ -65,10 +66,17 @@ public class GuestManager {
             InvitationStatus invitationStatus,
             GuestAttendanceStatus attendanceStatus
     ) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireLoggedIn();
         Guest existing = guestDAO.getGuestById(guestId);
         if (existing == null) {
+            if (!SessionManager.isAdmin()) {
+                throw new SecurityException("Access denied.");
+            }
             throw new IllegalArgumentException("Guest not found.");
+        }
+        organizerService.requireEventAccess(existing.getEventId());
+        if (eventId != existing.getEventId()) {
+            organizerService.requireEventAccess(eventId);
         }
         if (eventId <= 0 || eventDAO.getEventById(eventId) == null) {
             throw new IllegalArgumentException("Please select a valid event.");
@@ -103,14 +111,18 @@ public class GuestManager {
     }
 
     public boolean updateInvitationStatus(long guestId, InvitationStatus status) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireLoggedIn();
         if (status == null) {
             throw new IllegalArgumentException("Invitation status is required.");
         }
         Guest existing = guestDAO.getGuestById(guestId);
         if (existing == null) {
+            if (!SessionManager.isAdmin()) {
+                throw new SecurityException("Access denied.");
+            }
             throw new IllegalArgumentException("Guest not found.");
         }
+        organizerService.requireEventAccess(existing.getEventId());
         if (status == InvitationStatus.DECLINED
                 && existing.getAttendanceStatus() == GuestAttendanceStatus.PRESENT) {
             throw new IllegalStateException("An attending guest cannot decline the invitation.");
@@ -123,14 +135,18 @@ public class GuestManager {
     }
 
     public boolean markGuestAttendance(long guestId, GuestAttendanceStatus status) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireLoggedIn();
         if (status == null) {
             throw new IllegalArgumentException("Attendance status is required.");
         }
         Guest existing = guestDAO.getGuestById(guestId);
         if (existing == null) {
+            if (!SessionManager.isAdmin()) {
+                throw new SecurityException("Access denied.");
+            }
             throw new IllegalArgumentException("Guest not found.");
         }
+        organizerService.requireEventAccess(existing.getEventId());
         if (status == GuestAttendanceStatus.PRESENT
                 && existing.getInvitationStatus() != InvitationStatus.CONFIRMED) {
             throw new IllegalStateException("Only confirmed guests can be marked present.");
@@ -139,14 +155,18 @@ public class GuestManager {
     }
 
     public boolean deleteGuest(long guestId) throws SQLException {
-        SessionManager.requireOrganizer();
+        SessionManager.requireLoggedIn();
         if (guestId <= 0) {
             throw new IllegalArgumentException("Valid guest ID is required.");
         }
         Guest existing = guestDAO.getGuestById(guestId);
         if (existing == null) {
+            if (!SessionManager.isAdmin()) {
+                throw new SecurityException("Access denied.");
+            }
             return false;
         }
+        organizerService.requireEventAccess(existing.getEventId());
         if (existing.getAttendanceStatus() != GuestAttendanceStatus.NOT_MARKED) {
             throw new IllegalStateException("Cannot remove a guest whose attendance has already been marked.");
         }
@@ -163,7 +183,11 @@ public class GuestManager {
             GuestType typeFilter,
             InvitationStatus invitationFilter
     ) throws SQLException {
-        SessionManager.requireOrganizer();
+        if (eventIdFilter != null && eventIdFilter > 0) {
+            organizerService.requireEventAccess(eventIdFilter);
+        } else {
+            SessionManager.requireAdmin();
+        }
         return guestDAO.searchGuests(eventIdFilter, searchQuery, typeFilter, invitationFilter);
     }
 
