@@ -12,6 +12,7 @@ import java.sql.SQLException;
 public class WaitingListManager {
 
     private final RegistrationDAO registrationDAO = new RegistrationDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
 
     public WaitingListManager() {
     }
@@ -20,17 +21,7 @@ public class WaitingListManager {
     }
 
     public boolean cancelRegistration(long registrationId) throws SQLException {
-        Person current = SessionManager.requireLoggedIn();
-        Registration existing = registrationDAO.getRegistrationById(registrationId);
-        if (existing == null) {
-            return false;
-        }
-        boolean isOwner = existing.getUserId() != null && existing.getUserId() == current.getUserId();
-        if (!isOwner && !SessionManager.isOrganizer()) {
-            throw new SecurityException("You can only cancel your own registrations.");
-        }
-        RegistrationDAO.CancelResult result = registrationDAO.cancelAndPromoteTransactional(registrationId);
-        return result.cancelled();
+        return cancelAndGetPromotion(registrationId).cancelled();
     }
 
     public RegistrationDAO.CancelResult cancelAndGetPromotion(long registrationId) throws SQLException {
@@ -40,25 +31,27 @@ public class WaitingListManager {
             return new RegistrationDAO.CancelResult(false, null);
         }
         boolean isOwner = existing.getUserId() != null && existing.getUserId() == current.getUserId();
-        if (!isOwner && !SessionManager.isOrganizer()) {
+        boolean isEventManager = SessionManager.isAdmin()
+                || organizerService.isActiveOrganizer(existing.getEventId(), current.getUserId());
+        if (!isOwner && !isEventManager) {
             throw new SecurityException("You can only cancel your own registrations.");
         }
         return registrationDAO.cancelAndPromoteTransactional(registrationId);
     }
 
     public Long promoteNextWaitlisted(long eventId) throws SQLException {
-        SessionManager.requireOrganizer();
         if (eventId <= 0) {
             throw new IllegalArgumentException("Valid event ID is required.");
         }
+        organizerService.requireEventAccess(eventId);
         return registrationDAO.promoteNextWaitlisted(eventId);
     }
 
     public int promoteAllEligibleWaitlisted(long eventId) throws SQLException {
-        SessionManager.requireOrganizer();
         if (eventId <= 0) {
             throw new IllegalArgumentException("Valid event ID is required.");
         }
+        organizerService.requireEventAccess(eventId);
         int promoted = 0;
         while (promoted < 10_000 && registrationDAO.promoteNextWaitlisted(eventId) != null) {
             promoted++;
