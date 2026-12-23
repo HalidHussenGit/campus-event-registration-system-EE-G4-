@@ -3,6 +3,7 @@ package com.sit.campusevents.controllers;
 import com.sit.campusevents.dao.RegistrationDAO.CancelResult;
 import com.sit.campusevents.dao.RegistrationDAO.RegistrationDetail;
 import com.sit.campusevents.models.Event;
+import com.sit.campusevents.models.EventRequest;
 import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.Registration;
 import com.sit.campusevents.models.TicketType;
@@ -111,11 +112,57 @@ public class StudentPortalController {
         browseBtn.setStyle(UiHelper.activeNavButtonStyle());
 
         Button historyBtn = createNavButton("My Registrations");
+        Button requestEventBtn = createNavButton("Request Event");
+        Button myRequestsBtn = createNavButton("My Event Requests");
+        Button myOrganizedBtn = createNavButton("My Organized Events");
+
+        Button[] navButtons = {browseBtn, historyBtn, requestEventBtn, myRequestsBtn, myOrganizedBtn};
+
+        java.util.function.Consumer<Button> setActiveNav = activeBtn -> {
+            for (Button btn : navButtons) {
+                btn.setStyle(btn == activeBtn ? UiHelper.activeNavButtonStyle() : UiHelper.inactiveNavButtonStyle());
+            }
+        };
+
+        Runnable showSignInRequired = () -> UiHelper.showAlert(Alert.AlertType.INFORMATION, "SIT Events",
+                "Please sign in with an account to access this section.");
+
+        Runnable[] showMyRequestsHolder = new Runnable[1];
+        Runnable[] showMyOrganizedHolder = new Runnable[1];
+
+        java.util.function.Consumer<EventRequest> openRequestEditor = editingRequest -> {
+            if (student == null) {
+                showSignInRequired.run();
+                return;
+            }
+            Button targetBtn = editingRequest == null ? requestEventBtn : myRequestsBtn;
+            setActiveNav.accept(targetBtn);
+            root.setCenter(new EventRequestController(editingRequest, () -> showMyRequestsHolder[0].run()).getView());
+        };
+
+        showMyRequestsHolder[0] = () -> {
+            if (student == null) {
+                showSignInRequired.run();
+                return;
+            }
+            setActiveNav.accept(myRequestsBtn);
+            root.setCenter(new MyEventRequestsController(openRequestEditor).getView());
+        };
+
+        showMyOrganizedHolder[0] = () -> {
+            if (student == null) {
+                showSignInRequired.run();
+                return;
+            }
+            setActiveNav.accept(myOrganizedBtn);
+            root.setCenter(new MyOrganizedEventsController(summary ->
+                    root.setCenter(new OrganizerWorkspaceController(summary.eventId(), () -> showMyOrganizedHolder[0].run()).getView())
+            ).getView());
+        };
 
         browseBtn.setOnAction(e -> {
             root.setCenter(createBrowseView());
-            browseBtn.setStyle(UiHelper.activeNavButtonStyle());
-            historyBtn.setStyle(UiHelper.inactiveNavButtonStyle());
+            setActiveNav.accept(browseBtn);
         });
 
         historyBtn.setOnAction(e -> {
@@ -125,11 +172,14 @@ public class StudentPortalController {
                 return;
             }
             root.setCenter(createHistoryView());
-            historyBtn.setStyle(UiHelper.activeNavButtonStyle());
-            browseBtn.setStyle(UiHelper.inactiveNavButtonStyle());
+            setActiveNav.accept(historyBtn);
         });
 
-        navigation.getChildren().addAll(browseBtn, historyBtn);
+        requestEventBtn.setOnAction(e -> openRequestEditor.accept(null));
+        myRequestsBtn.setOnAction(e -> showMyRequestsHolder[0].run());
+        myOrganizedBtn.setOnAction(e -> showMyOrganizedHolder[0].run());
+
+        navigation.getChildren().addAll(browseBtn, historyBtn, requestEventBtn, myRequestsBtn, myOrganizedBtn);
 
         Region spacer = new Region();
         VBox.setVgrow(spacer, Priority.ALWAYS);
