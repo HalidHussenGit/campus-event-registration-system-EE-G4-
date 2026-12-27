@@ -4,6 +4,10 @@ package com.sit.campusevents.controllers;
 import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.UserRole;
 import com.sit.campusevents.services.AuthService;
+import com.sit.campusevents.services.SessionManager;
+import com.sit.campusevents.utils.ErrorHandler;
+import com.sit.campusevents.utils.UiHelper;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -143,13 +147,24 @@ private HBox createPage(VBox form) {
         passwordField.setPromptText("Enter your password");
         styleInput(passwordField);
 
+        Label loginBanner = UiHelper.createFeedbackBanner();
         Button loginButton = createPrimaryButton("Sign in");
 
         Runnable doLogin = () -> {
+            UiHelper.clearBanner(loginBanner);
             String enteredEmail = emailField.getText();
             String enteredPass = passwordField.getText();
-            passwordField.clear();
-            authenticate(enteredEmail, enteredPass, adminMode);
+            try {
+                String cleanEmail = ValidationUtil.validateEmail(enteredEmail, "Email address", true);
+                if (enteredPass == null || enteredPass.isEmpty()) {
+                    throw new IllegalArgumentException("Password is required.");
+                }
+                passwordField.clear();
+                authenticate(cleanEmail, enteredPass, adminMode, loginBanner);
+            } catch (IllegalArgumentException ex) {
+                passwordField.clear();
+                UiHelper.showErrorBanner(loginBanner, ex.getMessage());
+            }
         };
 
         loginButton.setOnAction(e -> doLogin.run());
@@ -160,18 +175,12 @@ private HBox createPage(VBox form) {
         registerButton.setStyle(linkStyle());
         registerButton.setOnAction(e -> showRegistration());
 
-        Button guestButton = new Button("Continue as Guest");
-        guestButton.setMaxWidth(Double.MAX_VALUE);
-        guestButton.setPrefHeight(42);
-        guestButton.setStyle(secondaryButtonStyle());
-        guestButton.setOnAction(e -> showGuestNotice());
-
         form.getChildren().addAll(
                 eyebrow,
                 heading,
                 subtitle,
-                new Label(""),
                 tabs,
+                loginBanner,
                 createField("Email address", emailField),
                 createField("Password", passwordField),
                 loginButton
@@ -188,10 +197,14 @@ private HBox createPage(VBox form) {
             );
             registerRow.setAlignment(Pos.CENTER);
 
-            form.getChildren().add(registerRow);
-        }
+            Button guestButton = new Button("Continue as Guest");
+            guestButton.setMaxWidth(Double.MAX_VALUE);
+            guestButton.setPrefHeight(42);
+            guestButton.setStyle(secondaryButtonStyle());
+            guestButton.setOnAction(e -> showGuestNotice());
 
-        form.getChildren().add(guestButton);
+            form.getChildren().addAll(registerRow, guestButton);
+        }
 
         root.getChildren().setAll(createPage(form));
     }
@@ -199,7 +212,7 @@ private HBox createPage(VBox form) {
     // REGISTRATION SCREEN
     private void showRegistration() {
 
-        VBox form = new VBox(13);
+        VBox form = new VBox(11);
         form.setMaxWidth(410);
 
         Label eyebrow = new Label("NEW ACCOUNT");
@@ -221,59 +234,109 @@ private HBox createPage(VBox form) {
         );
         subtitle.setStyle("-fx-text-fill: " + MUTED + ";");
 
-        TextField nameField = new TextField();
-        nameField.setPromptText("Enter your full name");
-        styleInput(nameField);
+        Label regBanner = UiHelper.createFeedbackBanner();
+
+        TextField firstNameField = new TextField();
+        firstNameField.setPromptText("First name");
+        styleInput(firstNameField);
+        Label firstNameError = UiHelper.createFieldErrorLabel();
+
+        TextField lastNameField = new TextField();
+        lastNameField.setPromptText("Last name");
+        styleInput(lastNameField);
+        Label lastNameError = UiHelper.createFieldErrorLabel();
+
+        HBox nameRow = new HBox(12,
+                UiHelper.createField("First name", firstNameField, firstNameError),
+                UiHelper.createField("Last name", lastNameField, lastNameError));
+        HBox.setHgrow(nameRow.getChildren().get(0), Priority.ALWAYS);
+        HBox.setHgrow(nameRow.getChildren().get(1), Priority.ALWAYS);
 
         TextField emailField = new TextField();
-        emailField.setPromptText("Enter your email");
+        emailField.setPromptText("Enter your email (e.g., name@example.com)");
         styleInput(emailField);
+        Label emailError = UiHelper.createFieldErrorLabel();
 
         PasswordField passwordField = new PasswordField();
         passwordField.setPromptText("At least 6 characters");
         styleInput(passwordField);
+        Label passwordError = UiHelper.createFieldErrorLabel();
 
         PasswordField confirmField = new PasswordField();
         confirmField.setPromptText("Confirm your password");
         styleInput(confirmField);
+        Label confirmError = UiHelper.createFieldErrorLabel();
 
         Button createButton = createPrimaryButton("Create account");
 
         Runnable doRegister = () -> {
-            String name = nameField.getText() == null ? "" : nameField.getText().trim();
-            String mail = emailField.getText() == null ? "" : emailField.getText().trim();
-            if (name.length() > 100) {
-                showAlert(Alert.AlertType.ERROR, "Full name cannot exceed 100 characters.");
-                return;
+            UiHelper.clearBanner(regBanner);
+            UiHelper.setFieldError(firstNameError, null);
+            UiHelper.setFieldError(lastNameError, null);
+            UiHelper.setFieldError(emailError, null);
+            UiHelper.setFieldError(passwordError, null);
+            UiHelper.setFieldError(confirmError, null);
+
+            boolean valid = true;
+            String cleanFirst = null;
+            String cleanLast = null;
+            String cleanEmail = null;
+
+            try {
+                cleanFirst = ValidationUtil.validatePersonName(firstNameField.getText(), "First name");
+            } catch (IllegalArgumentException ex) {
+                UiHelper.setFieldError(firstNameError, ex.getMessage());
+                valid = false;
             }
-            if (mail.length() > 150) {
-                showAlert(Alert.AlertType.ERROR, "Email cannot exceed 150 characters.");
-                return;
+
+            try {
+                cleanLast = ValidationUtil.validatePersonName(lastNameField.getText(), "Last name");
+            } catch (IllegalArgumentException ex) {
+                UiHelper.setFieldError(lastNameError, ex.getMessage());
+                valid = false;
             }
-            if (!passwordField.getText().equals(confirmField.getText())) {
-                showAlert(
-                        Alert.AlertType.ERROR,
-                        "The passwords do not match."
-                );
+
+            try {
+                cleanEmail = ValidationUtil.validateEmail(emailField.getText(), "Email address", true);
+            } catch (IllegalArgumentException ex) {
+                UiHelper.setFieldError(emailError, ex.getMessage());
+                valid = false;
+            }
+
+            String pass = passwordField.getText() == null ? "" : passwordField.getText();
+            try {
+                ValidationUtil.validatePassword(pass, true);
+            } catch (IllegalArgumentException ex) {
+                UiHelper.setFieldError(passwordError, ex.getMessage());
+                valid = false;
+            }
+
+            String confirm = confirmField.getText() == null ? "" : confirmField.getText();
+            if (!pass.equals(confirm)) {
+                UiHelper.setFieldError(confirmError, "Passwords do not match.");
+                valid = false;
+            }
+
+            if (!valid) {
+                UiHelper.showErrorBanner(regBanner, "Please fix the highlighted fields before continuing.");
                 return;
             }
 
             try {
-                authService.registerUser(
-                        name,
-                        mail,
-                        passwordField.getText()
-                );
-
+                authService.registerUser(cleanFirst, cleanLast, cleanEmail, pass);
                 showAlert(
                         Alert.AlertType.INFORMATION,
-                        "Your account was created successfully."
+                        "Account created successfully. You can now sign in."
                 );
-
                 showLogin(false);
-
-            } catch (IllegalArgumentException | SQLException ex) {
-                showAlert(Alert.AlertType.ERROR, ex.getMessage());
+            } catch (IllegalArgumentException ex) {
+                String msg = ex.getMessage();
+                if (msg != null && msg.toLowerCase().contains("email")) {
+                    UiHelper.setFieldError(emailError, msg);
+                }
+                UiHelper.showErrorBanner(regBanner, msg);
+            } catch (SQLException ex) {
+                UiHelper.showErrorBanner(regBanner, ErrorHandler.toUserMessage(ex, "Account creation"));
             }
         };
 
@@ -288,10 +351,11 @@ private HBox createPage(VBox form) {
                 eyebrow,
                 heading,
                 subtitle,
-                createField("Full name", nameField),
-                createField("Email address", emailField),
-                createField("Password", passwordField),
-                createField("Confirm password", confirmField),
+                regBanner,
+                nameRow,
+                UiHelper.createField("Email address", emailField, emailError),
+                UiHelper.createField("Password", passwordField, passwordError),
+                UiHelper.createField("Confirm password", confirmField, confirmError),
                 createButton,
                 backButton
         );
@@ -303,16 +367,14 @@ private HBox createPage(VBox form) {
     private void authenticate(
             String email,
             String password,
-            boolean adminMode
+            boolean adminMode,
+            Label loginBanner
     ) {
         try {
             Person person = authService.loginUser(email, password);
 
             if (person == null) {
-                showAlert(
-                        Alert.AlertType.ERROR,
-                        "Incorrect email or password."
-                );
+                UiHelper.showErrorBanner(loginBanner, "Incorrect email or password.");
                 return;
             }
 
@@ -321,11 +383,11 @@ private HBox createPage(VBox form) {
 
             if (isAdmin != adminMode) {
                 authService.logout();
-                showAlert(
-                        Alert.AlertType.ERROR,
+                UiHelper.showErrorBanner(
+                        loginBanner,
                         adminMode
                                 ? "This account is not an administrator."
-                                : "Please use administrator login."
+                                : "Please use Administrator login for admin accounts."
                 );
                 return;
             }
@@ -350,20 +412,17 @@ private HBox createPage(VBox form) {
                 root.getChildren().setAll(studentPortal.getView());
             }
 
-        } catch (IllegalStateException ex) {
-            showAlert(
-                    Alert.AlertType.ERROR,
-                    ex.getMessage()
-            );
-        } catch (SQLException ex) {
-            showAlert(
-                    Alert.AlertType.ERROR,
-                    "Database error: " + ex.getMessage()
-            );
+        } catch (IllegalStateException | SQLException ex) {
+            UiHelper.showErrorBanner(loginBanner, ErrorHandler.toUserMessage(ex, "Sign in"));
         }
     }
 
     private void showGuestNotice() {
+        Person current = SessionManager.getCurrentUser();
+        if (current != null && current.getRole() != null && current.getRole().isOrganizerRole()) {
+            showAlert(Alert.AlertType.WARNING, "Administrators cannot enter the guest portal while signed in.");
+            return;
+        }
         authService.logout();
         StudentPortalController guestPortal = new StudentPortalController(
                 null,
