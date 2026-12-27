@@ -4,6 +4,7 @@ import com.sit.campusevents.dao.EventDAO;
 import com.sit.campusevents.dao.TicketTypeDAO;
 import com.sit.campusevents.models.Event;
 import com.sit.campusevents.models.TicketType;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
@@ -75,25 +76,15 @@ public class TicketTypeManager {
         if (event == null) {
             throw new IllegalArgumentException("Event not found.");
         }
-        if (ticketType.getTicketName() == null || ticketType.getTicketName().isBlank()) {
-            throw new IllegalArgumentException("Ticket name is required.");
-        }
-        String cleanName = ticketType.getTicketName().trim();
-        if (cleanName.length() > 50) {
-            throw new IllegalArgumentException("Ticket name cannot exceed 50 characters.");
-        }
+        String cleanName = ValidationUtil.requireText(ticketType.getTicketName(), "Ticket name", 50);
         ticketType.setTicketName(cleanName);
-
-        if (ticketType.getDescription() != null) {
-            String desc = ticketType.getDescription().trim();
-            if (desc.length() > 255) {
-                throw new IllegalArgumentException("Ticket description cannot exceed 255 characters.");
-            }
-            ticketType.setDescription(desc);
-        }
+        ticketType.setDescription(ValidationUtil.trimMax(ticketType.getDescription(), 255, "Ticket description"));
 
         if (ticketType.getPrice() == null || ticketType.getPrice().compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Ticket price must be 0 or greater.");
+        }
+        if (ticketType.getPrice().stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Ticket price supports at most 2 decimal places.");
         }
         if (ticketType.getTicketCapacity() < 1) {
             throw new IllegalArgumentException("Ticket capacity must be at least 1.");
