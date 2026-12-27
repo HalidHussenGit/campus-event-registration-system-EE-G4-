@@ -3,6 +3,7 @@ package com.sit.campusevents.dao;
 import com.sit.campusevents.config.DatabaseConnection;
 import com.sit.campusevents.models.Event;
 import com.sit.campusevents.models.EventStatus;
+import com.sit.campusevents.models.TicketType;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -17,6 +18,38 @@ import java.util.List;
 import java.util.Set;
 
 public class EventDAO {
+
+    public record EventLocationDetail(
+            long locationId,
+            String buildingName,
+            String parentName,
+            String locationName,
+            String locationType,
+            String hierarchyPath
+    ) {}
+
+    public record EventOrganizerDetail(
+            long userId,
+            String fullName,
+            String email,
+            boolean activeAssignment,
+            String assignmentType
+    ) {}
+
+    public record EventRegistrationSummary(
+            int totalRegistrations,
+            int confirmedRegistrations,
+            int cancelledRegistrations,
+            int waitlistedRegistrations
+    ) {}
+
+    public record EventDetails(
+            Event event,
+            List<EventLocationDetail> locations,
+            EventRegistrationSummary registrationSummary,
+            List<EventOrganizerDetail> organizers,
+            List<TicketType> ticketTypes
+    ) {}
 
     public void saveEvent(Event event) throws SQLException {
         if (event.getLocationIds() == null || event.getLocationIds().isEmpty()) {
@@ -421,6 +454,145 @@ public class EventDAO {
             summary = rs.getString("venue");
         }
         event.setVenueSummary(summary);
+        Timestamp createdTs = rs.getTimestamp("created_at");
+        Timestamp updatedTs = rs.getTimestamp("updated_at");
+        event.setCreatedAt(createdTs == null ? null : createdTs.toLocalDateTime());
+        event.setUpdatedAt(updatedTs == null ? null : updatedTs.toLocalDateTime());
         return event;
+    }
+
+    public EventDetails getEventDetails(long eventId) throws SQLException {
+        Event event = getEventById(eventId);
+        if (event == null) {
+            return null;
+        }
+        List<EventLocationDetail> locations = loadEventLocationDetails(eventId);
+        EventRegistrationSummary regSummary = loadRegistrationSummary(eventId);
+        List<EventOrganizerDetail> organizers = loadEventOrganizers(eventId, event.getOrganizerId());
+        List<TicketType> tickets = new TicketTypeDAO().getTicketTypesByEvent(eventId);
+        return new EventDetails(event, locations, regSummary, organizers, tickets);
+    }
+
+    private List<EventLocationDetail> loadEventLocationDetails(long eventId) throws SQLException {
+        String sql = """
+                WITH RECURSIVE loc_tree AS (
+                    SELECT location_id, parent_location_id, location_name, location_type,
+                           location_name AS root_name,
+                           CAST(NULL AS CHAR(120)) AS parent_name,
+                           CAST(location_name AS CHAR(500)) AS hierarchy_path
+                    FROM campus_locations
+                    WHERE parent_location_id IS NULL
+                    UNION ALL
+                    SELECT c.location_id, c.parent_location_id, c.location_name, c.location_type,
+                           t.root_name,
+                           t.location_name AS parent_name,
+                           CONCAT(t.hierarchy_path, ' > ', c.location_name) AS hierarchy_path
+                    FROM campus_locations c
+                    INNER JOIN loc_tree t ON c.parent_location_id = t.location_id
+                )
+                SELECT t.location_id, t.root_name, t.parent_name, t.location_name, t.location_type, t.hierarchy_path
+                FROM event_locations el
+                INNER JOIN loc_tree t ON t.location_id = el.location_id
+                WHERE el.event_id = ?
+                ORDER BY t.hierarchy_path
+                """;
+        List<EventLocationDetail> list = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, eventId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(new EventLocationDetail(
+                            rs.getLong("location_id"),
+                            rs.getString("root_name"),
+                            rs.getString("parent_name"),
+                            rs.getString("location_name"),
+                            rs.getString("location_type"),
+                            rs.getString("hierarchy_path")
+                    ));
+                }
+            }
+        }
+        return list;
+    }
+
+    private EventRegistrationSummary loadRegistrationSummary(long eventId) throws SQLException {
+        String sql = """
+                SELECT
+                    COUNT(*) AS total_cnt,
+                    COALESCE(SUM(CASE WHEN registration_status = 'CONFIRMED' THEN 1 ELSE 0 END), 0) AS confirmed_cnt,
+                    COALESCE(SUM(CASE WHEN registration_status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelled_cnt,
+                    COALESCE(SUM(CASE WHEN registration_status = 'WAITLISTED' THEN 1 ELSE 0 END), 0) AS waitlisted_cnt
+                FROM registrations
+                WHERE event_id = ?
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement stmt = connection.prepareStatement(sql)) {
+            stmt.setLong(1, eventId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return new EventRegistrationSummary(
+                            rs.getInt("total_cnt"),
+                            rs.getInt("confirmed_cnt"),
+                            rs.getInt("cancelled_cnt"),
+                            rs.getInt("waitlisted_cnt")
+                    );
+                }
+            }
+        }
+        return new EventRegistrationSummary(0, 0, 0, 0);
+    }
+
+    private List<EventOrganizerDetail> loadEventOrganizers(long eventId, long ownerUserId) throws SQLException {
+        List<EventOrganizerDetail> list = new ArrayList<>();
+        String assignedSql = """
+                SELECT u.user_id, u.full_name, u.email, eo.is_active
+                FROM event_organizers eo
+                INNER JOIN users u ON u.user_id = eo.user_id
+                WHERE eo.event_id = ?
+                ORDER BY eo.is_active DESC, eo.assigned_at DESC
+                """;
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            try (PreparedStatement stmt = connection.prepareStatement(assignedSql)) {
+                stmt.setLong(1, eventId);
+                try (ResultSet rs = stmt.executeQuery()) {
+                    while (rs.next()) {
+                        boolean active = rs.getBoolean("is_active");
+                        list.add(new EventOrganizerDetail(
+                                rs.getLong("user_id"),
+                                rs.getString("full_name"),
+                                rs.getString("email"),
+                                active,
+                                active ? "Active Assigned Organizer" : "Revoked Assignment"
+                        ));
+                    }
+                }
+            } catch (SQLException ex) {
+                if (!(ex.getErrorCode() == 1146 || "42S02".equals(ex.getSQLState()))) {
+                    throw ex;
+                }
+            }
+
+            if (list.isEmpty() && ownerUserId > 0) {
+                try (PreparedStatement stmt = connection.prepareStatement(
+                        "SELECT user_id, full_name, email, role FROM users WHERE user_id = ?")) {
+                    stmt.setLong(1, ownerUserId);
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        if (rs.next()) {
+                            list.add(new EventOrganizerDetail(
+                                    rs.getLong("user_id"),
+                                    rs.getString("full_name"),
+                                    rs.getString("email"),
+                                    true,
+                                    "ADMIN".equalsIgnoreCase(rs.getString("role"))
+                                            ? "Platform Administrator (Owner)"
+                                            : "Event Owner"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        return list;
     }
 }

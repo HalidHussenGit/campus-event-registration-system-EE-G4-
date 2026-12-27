@@ -128,6 +128,7 @@ public class TicketTypeDAO {
 
     public boolean deleteTicketType(long ticketTypeId, long eventId) throws SQLException {
         String checkRegSql = "SELECT COUNT(*) FROM registrations WHERE ticket_type_id = ? AND event_id = ?";
+        String checkGuestSql = "SELECT COUNT(*) FROM guests WHERE ticket_type_id = ? AND event_id = ?";
         String deleteSql = "DELETE FROM ticket_types WHERE ticket_type_id = ? AND event_id = ?";
         try (Connection connection = DatabaseConnection.getConnection()) {
             try (PreparedStatement checkStmt = connection.prepareStatement(checkRegSql)) {
@@ -137,6 +138,19 @@ public class TicketTypeDAO {
                     if (rs.next() && rs.getInt(1) > 0) {
                         throw new IllegalStateException("Cannot delete a ticket type with existing registrations.");
                     }
+                }
+            }
+            try (PreparedStatement checkGuestStmt = connection.prepareStatement(checkGuestSql)) {
+                checkGuestStmt.setLong(1, ticketTypeId);
+                checkGuestStmt.setLong(2, eventId);
+                try (ResultSet rs = checkGuestStmt.executeQuery()) {
+                    if (rs.next() && rs.getInt(1) > 0) {
+                        throw new IllegalStateException("Cannot delete a ticket type assigned to existing guests.");
+                    }
+                }
+            } catch (SQLException ex) {
+                if (!(ex.getErrorCode() == 1054 || "42S22".equals(ex.getSQLState()))) {
+                    throw ex;
                 }
             }
             try (PreparedStatement delStmt = connection.prepareStatement(deleteSql)) {
