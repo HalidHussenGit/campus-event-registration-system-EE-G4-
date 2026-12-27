@@ -26,11 +26,14 @@ public class Guest {
 
     private long guestId;
     private long eventId;
+    private Long ticketTypeId;
+    private String ticketTypeName;
     private String eventTitle;
     private String fullName;
     private String email;
     private String phoneNumber;
     private String organization;
+    private String position;
     private GuestType guestType;
     private InvitationStatus invitationStatus;
     private GuestAttendanceStatus attendanceStatus;
@@ -88,13 +91,39 @@ public class Guest {
             String invitedByName,
             LocalDateTime invitedAt
     ) {
+        this(guestId, eventId, null, null, eventTitle, fullName, email, phoneNumber,
+                organization, null, guestType, invitationStatus, attendanceStatus,
+                invitedBy, invitedByName, invitedAt);
+    }
+
+    public Guest(
+            long guestId,
+            long eventId,
+            Long ticketTypeId,
+            String ticketTypeName,
+            String eventTitle,
+            String fullName,
+            String email,
+            String phoneNumber,
+            String organization,
+            String position,
+            GuestType guestType,
+            InvitationStatus invitationStatus,
+            GuestAttendanceStatus attendanceStatus,
+            long invitedBy,
+            String invitedByName,
+            LocalDateTime invitedAt
+    ) {
         this.guestId = guestId;
         this.eventId = eventId;
+        this.ticketTypeId = ticketTypeId;
+        this.ticketTypeName = ticketTypeName;
         this.eventTitle = eventTitle;
         this.fullName = fullName;
         this.email = email;
         this.phoneNumber = phoneNumber;
         this.organization = organization;
+        this.position = position;
         this.guestType = guestType;
         this.invitationStatus = invitationStatus;
         this.attendanceStatus = attendanceStatus;
@@ -158,6 +187,22 @@ public class Guest {
         this.eventId = eventId;
     }
 
+    public Long getTicketTypeId() {
+        return ticketTypeId;
+    }
+
+    public void setTicketTypeId(Long ticketTypeId) {
+        this.ticketTypeId = ticketTypeId;
+    }
+
+    public String getTicketTypeName() {
+        return ticketTypeName;
+    }
+
+    public void setTicketTypeName(String ticketTypeName) {
+        this.ticketTypeName = ticketTypeName;
+    }
+
     public String getEventTitle() {
         return eventTitle;
     }
@@ -196,6 +241,14 @@ public class Guest {
 
     public void setOrganization(String organization) {
         this.organization = organization;
+    }
+
+    public String getPosition() {
+        return position;
+    }
+
+    public void setPosition(String position) {
+        this.position = position;
     }
 
     public GuestType getGuestType() {

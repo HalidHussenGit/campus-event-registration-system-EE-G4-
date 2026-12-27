@@ -27,6 +27,8 @@ public class Event {
 
     // Human-readable summary of assigned locations (loaded from campus_locations)
     private String venueSummary;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 
     public Event() {
         this.eventStatus = EventStatus.DRAFT;
@@ -147,5 +149,21 @@ public class Event {
 
     public void setVenueSummary(String venueSummary) {
         this.venueSummary = venueSummary;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

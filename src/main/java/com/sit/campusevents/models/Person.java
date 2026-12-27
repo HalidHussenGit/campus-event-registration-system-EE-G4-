@@ -5,6 +5,8 @@ public abstract class Person {
 
     protected long userId;
     protected String fullName;
+    protected String firstName;
+    protected String lastName;
     protected String email;
     protected String passwordHash;
     protected UserRole role;
@@ -20,7 +22,18 @@ public abstract class Person {
     }
 
     public String getFullName() {
-        return fullName;
+        if (fullName != null && !fullName.isBlank()) {
+            return fullName;
+        }
+        return combineNames(firstName, lastName);
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
     }
 
     public String getEmail() {
@@ -53,6 +66,41 @@ public abstract class Person {
 
     public void setFullName(String fullName) {
         this.fullName = fullName;
+    }
+
+    public void setFirstName(String firstName) {
+        this.firstName = (firstName == null || firstName.isBlank()) ? null : firstName.trim();
+        syncFullNameFromParts();
+    }
+
+    public void setLastName(String lastName) {
+        this.lastName = (lastName == null || lastName.isBlank()) ? null : lastName.trim();
+        syncFullNameFromParts();
+    }
+
+    public void setNameParts(String firstName, String lastName) {
+        this.firstName = (firstName == null || firstName.isBlank()) ? null : firstName.trim();
+        this.lastName = (lastName == null || lastName.isBlank()) ? null : lastName.trim();
+        syncFullNameFromParts();
+    }
+
+    private void syncFullNameFromParts() {
+        String combined = combineNames(this.firstName, this.lastName);
+        if (combined != null) {
+            this.fullName = combined;
+        }
+    }
+
+    public static String combineNames(String first, String last) {
+        String f = (first == null || first.isBlank()) ? null : first.trim();
+        String l = (last == null || last.isBlank()) ? null : last.trim();
+        if (f == null && l == null) {
+            return null;
+        }
+        if (f == null) {
+            return l;
+        }
+        return l == null ? f : (f + " " + l);
     }
 
     public void setEmail(String email) {
