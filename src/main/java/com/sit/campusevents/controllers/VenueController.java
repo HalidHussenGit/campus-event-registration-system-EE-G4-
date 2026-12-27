@@ -2,6 +2,7 @@ package com.sit.campusevents.controllers;
 
 import com.sit.campusevents.models.CampusLocation;
 import com.sit.campusevents.services.LocationManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -194,7 +195,8 @@ public class VenueController {
 
             refreshParentChoices(all, editingLocation);
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues",
+                    ErrorHandler.toUserMessage(ex, "Loading campus locations"));
         }
     }
 
@@ -265,7 +267,8 @@ public class VenueController {
             UiHelper.showAlert(Alert.AlertType.INFORMATION, "SIT Venues",
                     "Location '" + selected.getLocationName() + "' is now " + (newState ? "ACTIVE" : "INACTIVE") + ".");
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues",
+                    ErrorHandler.toUserMessage(ex, "Updating location status"));
         }
     }
 
@@ -281,6 +284,8 @@ public class VenueController {
                         descriptionField.getText(),
                         activeField.isSelected()
                 );
+                resetForm();
+                refreshTable();
                 UiHelper.showAlert(Alert.AlertType.INFORMATION, "SIT Venues", "Location added successfully.");
             } else {
                 locationManager.updateLocation(
@@ -291,12 +296,13 @@ public class VenueController {
                         descriptionField.getText(),
                         activeField.isSelected()
                 );
+                resetForm();
+                refreshTable();
                 UiHelper.showAlert(Alert.AlertType.INFORMATION, "SIT Venues", "Location updated successfully.");
             }
-            resetForm();
-            refreshTable();
         } catch (IllegalArgumentException | IllegalStateException | SecurityException | SQLException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Venues",
+                    ErrorHandler.toUserMessage(ex, "Saving location"));
         }
     }
 
