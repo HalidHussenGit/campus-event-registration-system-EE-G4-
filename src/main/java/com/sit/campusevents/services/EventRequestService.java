@@ -10,6 +10,7 @@ import com.sit.campusevents.models.EventRequestHistory;
 import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.RequestStatus;
 import com.sit.campusevents.models.UserRole;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -37,9 +38,10 @@ public class EventRequestService {
             throw new SecurityException("Super Admins create events directly; requests are for users/students.");
         }
         // Always derive requester identity from the authenticated session, never UI input
+        String sessionName = ValidationUtil.validatePersonName(current.getFullName(), "Requester name");
         request.setRequesterId(current.getUserId());
-        request.setRequesterName(current.getFullName());
-        request.setRequesterEmail(current.getEmail());
+        request.setRequesterName(sessionName);
+        request.setRequesterEmail(ValidationUtil.validateEmail(current.getEmail(), "Requester email", true));
 
         validateRequestFields(request);
         return requestDAO.submitRequest(request, current.getUserId());
@@ -61,9 +63,10 @@ public class EventRequestService {
             throw new IllegalStateException("Only requests with REVISION_REQUESTED status can be revised.");
         }
 
+        String sessionName = ValidationUtil.validatePersonName(current.getFullName(), "Requester name");
         request.setRequesterId(current.getUserId());
-        request.setRequesterName(current.getFullName());
-        request.setRequesterEmail(current.getEmail());
+        request.setRequesterName(sessionName);
+        request.setRequesterEmail(ValidationUtil.validateEmail(current.getEmail(), "Requester email", true));
         validateRequestFields(request);
 
         return requestDAO.reviseAndResubmitRequest(request, current.getUserId());
@@ -197,7 +200,8 @@ public class EventRequestService {
             throw new IllegalArgumentException("Requested capacity must be at least 1.");
         }
 
-        req.setRequesterContact(trimMax(req.getRequesterContact(), 100, "Requester contact"));
+        req.setRequesterContact(ValidationUtil.validateAndNormalizePhone(
+                req.getRequesterContact(), "Contact phone", false));
         req.setVenueType(trimMax(req.getVenueType(), 80, "Venue type"));
         req.setAlternativeVenue(trimMax(req.getAlternativeVenue(), 150, "Alternative venue"));
         req.setVenueNeeds(trimToNull(req.getVenueNeeds()));
