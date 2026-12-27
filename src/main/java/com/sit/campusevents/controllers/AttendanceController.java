@@ -5,6 +5,7 @@ import com.sit.campusevents.models.AttendanceStatus;
 import com.sit.campusevents.models.Event;
 import com.sit.campusevents.services.AttendanceManager;
 import com.sit.campusevents.services.EventManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -52,6 +53,10 @@ public class AttendanceController {
     }
 
     public AttendanceController(long organizerId) {
+        this(organizerId, null);
+    }
+
+    public AttendanceController(long organizerId, Long initialEventId) {
         this.organizerId = organizerId;
 
         VBox page = new VBox(20);
@@ -82,7 +87,8 @@ public class AttendanceController {
         Button refreshBtn = new Button("Refresh");
         UiHelper.styleSecondaryButton(refreshBtn);
         refreshBtn.setOnAction(e -> {
-            loadEvents();
+            EventOption prev = eventBox.getValue();
+            loadEvents(prev != null ? prev.eventId() : null);
             refreshTable();
         });
 
@@ -109,7 +115,7 @@ public class AttendanceController {
         root.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         root.setStyle("-fx-background: " + UiHelper.BACKGROUND + "; -fx-background-color: " + UiHelper.BACKGROUND + ";");
 
-        loadEvents();
+        loadEvents(initialEventId);
         refreshTable();
     }
 
@@ -153,7 +159,7 @@ public class AttendanceController {
         table.setPlaceholder(new Label("No confirmed student registrations for this event."));
     }
 
-    private void loadEvents() {
+    private void loadEvents(Long initialEventId) {
         try {
             List<Event> events = organizerId > 0
                     ? eventManager.getOrganizerEvents(organizerId, null, null)
@@ -163,10 +169,18 @@ public class AttendanceController {
                     .toList();
             eventBox.setItems(FXCollections.observableArrayList(options));
             if (!options.isEmpty()) {
-                eventBox.setValue(options.get(0));
+                EventOption chosen = options.get(0);
+                if (initialEventId != null) {
+                    chosen = options.stream()
+                            .filter(o -> o.eventId() == initialEventId)
+                            .findFirst()
+                            .orElse(chosen);
+                }
+                eventBox.setValue(chosen);
             }
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Attendance", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Attendance",
+                    ErrorHandler.toUserMessage(ex, "Loading events"));
         }
     }
 
@@ -187,7 +201,8 @@ public class AttendanceController {
             statsLabel.setText("Confirmed: " + rows.size() + " | Present: " + present
                     + " | Absent: " + absent + " | Not Marked: " + unmarked);
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Attendance", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Attendance",
+                    ErrorHandler.toUserMessage(ex, "Loading attendance"));
         }
     }
 
@@ -201,7 +216,8 @@ public class AttendanceController {
             attendanceManager.markAttendance(selected.registrationId(), status, organizerId);
             refreshTable();
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Attendance", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Attendance",
+                    ErrorHandler.toUserMessage(ex, "Recording attendance"));
         }
     }
 }

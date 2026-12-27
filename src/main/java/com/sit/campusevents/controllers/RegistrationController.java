@@ -7,6 +7,7 @@ import com.sit.campusevents.models.RegistrationStatus;
 import com.sit.campusevents.services.EventManager;
 import com.sit.campusevents.services.RegistrationManager;
 import com.sit.campusevents.services.WaitingListManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
@@ -57,6 +58,10 @@ public class RegistrationController {
     }
 
     public RegistrationController(long organizerId) {
+        this(organizerId, null);
+    }
+
+    public RegistrationController(long organizerId, Long initialEventId) {
         this.organizerId = organizerId;
 
         VBox page = new VBox(20);
@@ -113,7 +118,7 @@ public class RegistrationController {
         root.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         root.setStyle("-fx-background: " + UiHelper.BACKGROUND + "; -fx-background-color: " + UiHelper.BACKGROUND + ";");
 
-        loadEvents();
+        loadEvents(initialEventId);
         refreshTable();
     }
 
@@ -156,20 +161,26 @@ public class RegistrationController {
         table.setPlaceholder(new Label("No registrations found."));
     }
 
-    private void loadEvents() {
+    private void loadEvents(Long initialEventId) {
         try {
             List<EventOption> options = new ArrayList<>();
             options.add(new EventOption(null, "All Events"));
             List<Event> events = organizerId > 0
                     ? eventManager.getOrganizerEvents(organizerId, null, null)
                     : eventManager.getAllEvents();
+            EventOption initialOption = options.get(0);
             for (Event ev : events) {
-                options.add(new EventOption(ev.getEventId(), ev.getTitle() + " (#" + ev.getEventId() + ")"));
+                EventOption opt = new EventOption(ev.getEventId(), ev.getTitle() + " (#" + ev.getEventId() + ")");
+                options.add(opt);
+                if (initialEventId != null && ev.getEventId() == initialEventId) {
+                    initialOption = opt;
+                }
             }
             eventFilterBox.setItems(FXCollections.observableArrayList(options));
-            eventFilterBox.setValue(options.get(0));
+            eventFilterBox.setValue(initialOption);
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Registrations", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Registrations",
+                    ErrorHandler.toUserMessage(ex, "Loading events"));
         }
     }
 
@@ -190,7 +201,8 @@ public class RegistrationController {
             summaryLabel.setText("Showing " + rows.size() + " registrations | Confirmed: " + confirmed
                     + " | Waitlisted: " + waitlisted + " | Cancelled: " + cancelled);
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Registrations", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Registrations",
+                    ErrorHandler.toUserMessage(ex, "Loading registrations"));
         }
     }
 
@@ -208,8 +220,9 @@ public class RegistrationController {
                     promoted > 0
                             ? "Promoted " + promoted + " waitlisted registration(s) to CONFIRMED."
                             : "No eligible waitlisted registrations could be promoted.");
-        } catch (SQLException | IllegalArgumentException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Waitlist Promotion", ex.getMessage());
+        } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Waitlist Promotion",
+                    ErrorHandler.toUserMessage(ex, "Waitlist promotion"));
         }
     }
 
@@ -237,8 +250,9 @@ public class RegistrationController {
             }
             UiHelper.showAlert(Alert.AlertType.INFORMATION, "Registrations", msg);
             refreshTable();
-        } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Registrations", ex.getMessage());
+        } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Registrations",
+                    ErrorHandler.toUserMessage(ex, "Cancelling registration"));
         }
     }
 }
