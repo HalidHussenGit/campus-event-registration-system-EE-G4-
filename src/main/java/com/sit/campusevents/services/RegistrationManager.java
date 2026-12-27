@@ -4,6 +4,7 @@ import com.sit.campusevents.dao.RegistrationDAO;
 import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.Registration;
 import com.sit.campusevents.models.RegistrationStatus;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -48,31 +49,17 @@ public class RegistrationManager {
         if (eventId <= 0 || ticketTypeId <= 0) {
             throw new IllegalArgumentException("Valid event and ticket type are required.");
         }
-        if (attendeeName == null || attendeeName.isBlank()) {
-            throw new IllegalArgumentException("Attendee name is required.");
-        }
-        if (attendeeName.trim().length() > 100) {
-            throw new IllegalArgumentException("Attendee name cannot exceed 100 characters.");
-        }
-        if (attendeeEmail == null || !attendeeEmail.trim().matches(
-                "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
-            throw new IllegalArgumentException("A valid attendee email address is required.");
-        }
-        if (attendeeEmail.trim().length() > 150) {
-            throw new IllegalArgumentException("Attendee email cannot exceed 150 characters.");
-        }
-        String cleanPhone = attendeePhone == null ? null : attendeePhone.trim();
-        if (cleanPhone != null && cleanPhone.length() > 30) {
-            throw new IllegalArgumentException("Phone number cannot exceed 30 characters.");
-        }
+        String cleanName = ValidationUtil.validatePersonName(attendeeName, "Attendee name");
+        String cleanEmail = ValidationUtil.validateEmail(attendeeEmail, "Attendee email", true);
+        String cleanPhone = ValidationUtil.validateAndNormalizePhone(attendeePhone, "Phone number", false);
 
         return registrationDAO.registerTransactional(
                 userId,
                 eventId,
                 ticketTypeId,
-                attendeeName.trim(),
-                attendeeEmail.trim().toLowerCase(),
-                (cleanPhone == null || cleanPhone.isEmpty()) ? null : cleanPhone
+                cleanName,
+                cleanEmail,
+                cleanPhone
         );
     }
 

@@ -2,20 +2,40 @@ package com.sit.campusevents.services;
 
 import com.sit.campusevents.dao.EventDAO;
 import com.sit.campusevents.dao.GuestDAO;
+import com.sit.campusevents.dao.TicketTypeDAO;
 import com.sit.campusevents.models.Guest;
 import com.sit.campusevents.models.Guest.GuestAttendanceStatus;
 import com.sit.campusevents.models.Guest.GuestType;
 import com.sit.campusevents.models.Guest.InvitationStatus;
 import com.sit.campusevents.models.Person;
+import com.sit.campusevents.models.TicketType;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.List;
 
 public class GuestManager {
 
-    private final GuestDAO guestDAO = new GuestDAO();
-    private final EventDAO eventDAO = new EventDAO();
-    private final EventOrganizerService organizerService = new EventOrganizerService();
+    private final GuestDAO guestDAO;
+    private final EventDAO eventDAO;
+    private final TicketTypeDAO ticketTypeDAO;
+    private final EventOrganizerService organizerService;
+
+    public GuestManager() {
+        this(new GuestDAO(), new EventDAO(), new TicketTypeDAO(), new EventOrganizerService());
+    }
+
+    public GuestManager(
+            GuestDAO guestDAO,
+            EventDAO eventDAO,
+            TicketTypeDAO ticketTypeDAO,
+            EventOrganizerService organizerService
+    ) {
+        this.guestDAO = guestDAO;
+        this.eventDAO = eventDAO;
+        this.ticketTypeDAO = ticketTypeDAO;
+        this.organizerService = organizerService;
+    }
 
     public Guest addGuest(
             long eventId,
@@ -25,15 +45,31 @@ public class GuestManager {
             String organization,
             GuestType guestType
     ) throws SQLException {
+        return addGuest(eventId, fullName, email, phoneNumber, organization, null, guestType, null);
+    }
+
+    public Guest addGuest(
+            long eventId,
+            String fullName,
+            String email,
+            String phoneNumber,
+            String organization,
+            String position,
+            GuestType guestType,
+            Long ticketTypeId
+    ) throws SQLException {
         Person organizer = organizerService.requireEventAccess(eventId);
 
         if (eventId <= 0 || eventDAO.getEventById(eventId) == null) {
             throw new IllegalArgumentException("Please select a valid event.");
         }
-        String cleanName = validateRequiredName(fullName);
-        String cleanEmail = normalizeAndValidateEmail(email);
-        String cleanPhone = trimMax(phoneNumber, 30, "Phone number");
-        String cleanOrg = trimMax(organization, 150, "Organization");
+        String cleanName = ValidationUtil.validateGuestName(fullName, "Guest full name");
+        String cleanEmail = ValidationUtil.validateEmail(email, "Guest email", false);
+        String cleanPhone = ValidationUtil.validateAndNormalizePhone(phoneNumber, "Phone number", false);
+        String cleanOrg = ValidationUtil.trimMax(organization, 150, "Organization");
+        String cleanPos = ValidationUtil.trimMax(position, 100, "Guest position");
+
+        validateEventTicketMatch(eventId, ticketTypeId);
 
         Guest guest = new Guest(
                 eventId,
@@ -43,6 +79,8 @@ public class GuestManager {
                 cleanOrg,
                 guestType != null ? guestType : GuestType.OTHER
         );
+        guest.setPosition(cleanPos);
+        guest.setTicketTypeId(ticketTypeId);
         guest.setInvitedBy(organizer.getUserId());
 
         try {
@@ -66,6 +104,24 @@ public class GuestManager {
             InvitationStatus invitationStatus,
             GuestAttendanceStatus attendanceStatus
     ) throws SQLException {
+        return updateGuest(
+                guestId, eventId, fullName, email, phoneNumber, organization,
+                null, guestType, null, invitationStatus, attendanceStatus);
+    }
+
+    public Guest updateGuest(
+            long guestId,
+            long eventId,
+            String fullName,
+            String email,
+            String phoneNumber,
+            String organization,
+            String position,
+            GuestType guestType,
+            Long ticketTypeId,
+            InvitationStatus invitationStatus,
+            GuestAttendanceStatus attendanceStatus
+    ) throws SQLException {
         SessionManager.requireLoggedIn();
         Guest existing = guestDAO.getGuestById(guestId);
         if (existing == null) {
@@ -82,11 +138,15 @@ public class GuestManager {
             throw new IllegalArgumentException("Please select a valid event.");
         }
 
+        validateEventTicketMatch(eventId, ticketTypeId);
+
         existing.setEventId(eventId);
-        existing.setFullName(validateRequiredName(fullName));
-        existing.setEmail(normalizeAndValidateEmail(email));
-        existing.setPhoneNumber(trimMax(phoneNumber, 30, "Phone number"));
-        existing.setOrganization(trimMax(organization, 150, "Organization"));
+        existing.setTicketTypeId(ticketTypeId);
+        existing.setFullName(ValidationUtil.validateGuestName(fullName, "Guest full name"));
+        existing.setEmail(ValidationUtil.validateEmail(email, "Guest email", false));
+        existing.setPhoneNumber(ValidationUtil.validateAndNormalizePhone(phoneNumber, "Phone number", false));
+        existing.setOrganization(ValidationUtil.trimMax(organization, 150, "Organization"));
+        existing.setPosition(ValidationUtil.trimMax(position, 100, "Guest position"));
         existing.setGuestType(guestType != null ? guestType : GuestType.OTHER);
 
         if (invitationStatus != null) {
@@ -107,6 +167,24 @@ public class GuestManager {
                 throw new IllegalArgumentException("A guest with this email is already invited to this event.");
             }
             throw ex;
+        }
+    }
+
+    private void validateEventTicketMatch(long eventId, Long ticketTypeId) throws SQLException {
+        if (ticketTypeId == null) {
+            return;
+        }
+        if (ticketTypeId <= 0) {
+            throw new IllegalArgumentException("Selected ticket type is invalid.");
+        }
+        TicketType ticket = ticketTypeDAO.getTicketTypeById(ticketTypeId);
+        if (ticket == null) {
+            throw new IllegalArgumentException("Selected ticket type was not found.");
+        }
+        if (ticket.getEventId() != eventId) {
+            throw new IllegalArgumentException(
+                    "Selected ticket type belongs to a different event and cannot be assigned here."
+            );
         }
     }
 
@@ -173,6 +251,22 @@ public class GuestManager {
         return guestDAO.deleteGuest(guestId);
     }
 
+    public Guest getGuestById(long guestId) throws SQLException {
+        SessionManager.requireLoggedIn();
+        if (guestId <= 0) {
+            throw new IllegalArgumentException("Valid guest ID is required.");
+        }
+        Guest existing = guestDAO.getGuestById(guestId);
+        if (existing == null) {
+            if (!SessionManager.isAdmin()) {
+                throw new SecurityException("Access denied.");
+            }
+            return null;
+        }
+        organizerService.requireEventAccess(existing.getEventId());
+        return existing;
+    }
+
     public List<Guest> searchGuests(Long eventIdFilter, String searchQuery) throws SQLException {
         return searchGuests(eventIdFilter, searchQuery, null, null);
     }
@@ -189,41 +283,5 @@ public class GuestManager {
             SessionManager.requireAdmin();
         }
         return guestDAO.searchGuests(eventIdFilter, searchQuery, typeFilter, invitationFilter);
-    }
-
-    private String validateRequiredName(String fullName) {
-        if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("Guest full name is required.");
-        }
-        String clean = fullName.trim();
-        if (clean.length() > 100) {
-            throw new IllegalArgumentException("Guest name cannot exceed 100 characters.");
-        }
-        return clean;
-    }
-
-    private String normalizeAndValidateEmail(String email) {
-        if (email == null || email.isBlank()) {
-            return null;
-        }
-        String clean = email.trim().toLowerCase();
-        if (!clean.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
-            throw new IllegalArgumentException("Enter a valid guest email address.");
-        }
-        if (clean.length() > 150) {
-            throw new IllegalArgumentException("Email cannot exceed 150 characters.");
-        }
-        return clean;
-    }
-
-    private String trimMax(String value, int maxLen, String label) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        String clean = value.trim();
-        if (clean.length() > maxLen) {
-            throw new IllegalArgumentException(label + " cannot exceed " + maxLen + " characters.");
-        }
-        return clean;
     }
 }
