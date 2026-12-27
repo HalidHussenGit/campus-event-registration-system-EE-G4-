@@ -144,4 +144,86 @@ public final class UiHelper {
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
+
+    public static Label createFieldErrorLabel() {
+        Label lbl = new Label();
+        lbl.setWrapText(true);
+        lbl.setVisible(false);
+        lbl.setManaged(false);
+        lbl.setStyle("-fx-text-fill: #B42318; -fx-font-size: 11px;");
+        return lbl;
+    }
+
+    public static void setFieldError(Label errorLabel, String message) {
+        if (errorLabel == null) {
+            return;
+        }
+        if (message == null || message.isBlank()) {
+            errorLabel.setText("");
+            errorLabel.setVisible(false);
+            errorLabel.setManaged(false);
+        } else {
+            errorLabel.setText(message);
+            errorLabel.setVisible(true);
+            errorLabel.setManaged(true);
+        }
+    }
+
+    public static VBox createField(String labelText, Control input, Label errorLabel) {
+        Label label = new Label(labelText);
+        label.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
+        VBox field = new VBox(5, label, input, errorLabel);
+        HBox.setHgrow(field, Priority.ALWAYS);
+        return field;
+    }
+
+    public static Label createFeedbackBanner() {
+        Label banner = new Label();
+        banner.setWrapText(true);
+        banner.setMaxWidth(Double.MAX_VALUE);
+        banner.setVisible(false);
+        banner.setManaged(false);
+        return banner;
+    }
+
+    public static void showErrorBanner(Label banner, String message) {
+        if (banner == null) {
+            return;
+        }
+        banner.setText(message);
+        banner.setStyle(
+                "-fx-background-color: #FEECEB;"
+                        + "-fx-text-fill: #B42318;"
+                        + "-fx-border-color: #F4C7C3;"
+                        + "-fx-padding: 9 12;"
+                        + "-fx-font-size: 12px;"
+        );
+        banner.setVisible(true);
+        banner.setManaged(true);
+    }
+
+    public static void showSuccessBanner(Label banner, String message) {
+        if (banner == null) {
+            return;
+        }
+        banner.setText(message);
+        banner.setStyle(
+                "-fx-background-color: #EDF7EF;"
+                        + "-fx-text-fill: #287343;"
+                        + "-fx-border-color: #C9E4D0;"
+                        + "-fx-padding: 9 12;"
+                        + "-fx-font-size: 12px;"
+        );
+        banner.setVisible(true);
+        banner.setManaged(true);
+    }
+
+    public static void clearBanner(Label banner) {
+        if (banner == null) {
+            return;
+        }
+        banner.setText("");
+        banner.setVisible(false);
+        banner.setManaged(false);
+    }
 }
