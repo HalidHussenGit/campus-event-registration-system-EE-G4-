@@ -6,7 +6,9 @@ import com.sit.campusevents.models.Person;
 import com.sit.campusevents.services.EventRequestService;
 import com.sit.campusevents.services.LocationManager;
 import com.sit.campusevents.services.SessionManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
+import com.sit.campusevents.utils.ValidationUtil;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -76,6 +78,7 @@ public class EventRequestController {
     private final CheckBox requiresTicketsCheck = new CheckBox("Tickets required");
     private final TextField requestedCapField = new TextField();
     private final TextArea notesArea = new TextArea();
+    private final Label formBanner = UiHelper.createFeedbackBanner();
 
     public EventRequestController(EventRequest editingRequest, Runnable onSubmitted) {
         this.editingRequest = editingRequest;
@@ -263,6 +266,7 @@ public class EventRequestController {
         actions.setAlignment(Pos.CENTER_LEFT);
 
         card.getChildren().addAll(
+                formBanner,
                 UiHelper.sectionHeading("Requester Information"),
                 reqRow,
                 UiHelper.separator(),
@@ -336,34 +340,33 @@ public class EventRequestController {
     }
 
     private void handleSubmit() {
+        UiHelper.clearBanner(formBanner);
         try {
             if (startDatePicker.getValue() == null || endDatePicker.getValue() == null) {
                 throw new IllegalArgumentException("Start and end dates are required.");
             }
-            LocalDateTime start;
-            LocalDateTime end;
-            try {
-                start = LocalDateTime.of(startDatePicker.getValue(), LocalTime.parse(startTimeField.getText().trim()));
-                end = LocalDateTime.of(endDatePicker.getValue(), LocalTime.parse(endTimeField.getText().trim()));
-            } catch (DateTimeParseException ex) {
-                throw new IllegalArgumentException("Enter start and end times in HH:mm format (e.g., 09:30).");
-            }
+            LocalDateTime start = LocalDateTime.of(
+                    startDatePicker.getValue(),
+                    ValidationUtil.parseTime(startTimeField.getText(), "Start time"));
+            LocalDateTime end = LocalDateTime.of(
+                    endDatePicker.getValue(),
+                    ValidationUtil.parseTime(endTimeField.getText(), "End time"));
 
-            int expectedParticipants;
-            try {
-                expectedParticipants = Integer.parseInt(participantsField.getText().trim());
-            } catch (NumberFormatException ex) {
-                throw new IllegalArgumentException("Enter a valid number for expected participants.");
-            }
-
-            Integer requestedCapacity = null;
-            if (requestedCapField.getText() != null && !requestedCapField.getText().isBlank()) {
-                try {
-                    requestedCapacity = Integer.parseInt(requestedCapField.getText().trim());
-                } catch (NumberFormatException ex) {
-                    throw new IllegalArgumentException("Requested capacity must be a valid integer.");
-                }
-            }
+            String cleanTitle = ValidationUtil.requireText(titleField.getText(), "Event title", 150);
+            String cleanCategory = ValidationUtil.requireText(categoryBox.getValue(), "Category", 80);
+            String rawType = eventTypeBox.getEditor().getText() != null && !eventTypeBox.getEditor().getText().isBlank()
+                    ? eventTypeBox.getEditor().getText()
+                    : eventTypeBox.getValue();
+            String cleanEventType = ValidationUtil.requireText(rawType, "Event type", 80);
+            String cleanAudience = ValidationUtil.requireText(audienceField.getText(), "Target audience", 150);
+            int expectedParticipants = ValidationUtil.parsePositiveInt(
+                    participantsField.getText(), "Expected participants", 100000);
+            Integer requestedCapacity = ValidationUtil.parseOptionalPositiveInt(
+                    requestedCapField.getText(), "Requested capacity", 100000);
+            String cleanDescription = ValidationUtil.requireText(descriptionArea.getText(), "Description", 5000);
+            String cleanObjectives = ValidationUtil.requireText(objectivesArea.getText(), "Objectives", 5000);
+            String cleanContact = ValidationUtil.validateAndNormalizePhone(
+                    requesterContactField.getText(), "Contact phone", false);
 
             CampusLocation selectedLoc = locationBox.getValue();
             if (selectedLoc == null) {
@@ -371,15 +374,14 @@ public class EventRequestController {
             }
 
             EventRequest req = editingRequest != null ? editingRequest : new EventRequest();
-            req.setRequesterContact(requesterContactField.getText());
-            req.setTitle(titleField.getText());
-            req.setCategory(categoryBox.getValue());
-            req.setEventType(eventTypeBox.getEditor().getText() != null && !eventTypeBox.getEditor().getText().isBlank()
-                    ? eventTypeBox.getEditor().getText() : eventTypeBox.getValue());
-            req.setTargetAudience(audienceField.getText());
+            req.setRequesterContact(cleanContact);
+            req.setTitle(cleanTitle);
+            req.setCategory(cleanCategory);
+            req.setEventType(cleanEventType);
+            req.setTargetAudience(cleanAudience);
             req.setExpectedParticipants(expectedParticipants);
-            req.setDescription(descriptionArea.getText());
-            req.setObjectives(objectivesArea.getText());
+            req.setDescription(cleanDescription);
+            req.setObjectives(cleanObjectives);
             req.setStartDateTime(start);
             req.setEndDateTime(end);
             req.setLocationId(selectedLoc.getLocationId());
@@ -401,16 +403,19 @@ public class EventRequestController {
                     ? requestService.submitRequest(req)
                     : requestService.reviseAndResubmitRequest(req);
 
-            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Event Request Submitted",
-                    "Request #" + saved.getRequestId() + " is now " + saved.getRequestStatus() + ".");
             if (editingRequest == null) {
                 clearForm();
             }
+            UiHelper.showSuccessBanner(formBanner,
+                    "Event request #" + saved.getRequestId() + " submitted successfully (" + saved.getRequestStatus() + ").");
+            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Event Request Submitted",
+                    "Event request submitted successfully (#" + saved.getRequestId() + ", status: " + saved.getRequestStatus() + ").");
             if (onSubmitted != null) {
                 onSubmitted.run();
             }
         } catch (IllegalArgumentException | IllegalStateException | SecurityException | SQLException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Event Request", ex.getMessage());
+            String msg = ErrorHandler.toUserMessage(ex, "Submitting event request");
+            UiHelper.showErrorBanner(formBanner, msg);
         }
     }
 
