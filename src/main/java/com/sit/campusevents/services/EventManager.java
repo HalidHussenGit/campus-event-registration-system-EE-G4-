@@ -2,6 +2,7 @@ package com.sit.campusevents.services;
 
 import com.sit.campusevents.dao.CampusLocationDAO;
 import com.sit.campusevents.dao.EventDAO;
+import com.sit.campusevents.dao.EventDAO.EventDetails;
 import com.sit.campusevents.dao.EventOrganizerDAO;
 import com.sit.campusevents.dao.EventRequestDAO;
 import com.sit.campusevents.dao.TicketTypeDAO;
@@ -10,6 +11,7 @@ import com.sit.campusevents.models.Event;
 import com.sit.campusevents.models.EventStatus;
 import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.UserRole;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -127,6 +129,14 @@ public class EventManager {
         return eventDAO.getEventById(eventId);
     }
 
+    public EventDetails getEventDetails(long eventId) throws SQLException {
+        if (eventId <= 0) {
+            throw new IllegalArgumentException("Valid event ID is required.");
+        }
+        organizerService.requireEventAccess(eventId);
+        return eventDAO.getEventDetails(eventId);
+    }
+
     // Student / public browsing: PUBLISHED events only
     public List<Event> getPublishedEvents(String searchQuery, String category) throws SQLException {
         return eventDAO.getPublishedEvents(searchQuery, category);
@@ -194,9 +204,7 @@ public class EventManager {
             throw new IllegalArgumentException("Event capacity must be at least 1.");
         }
 
-        if (event.getCategory() != null && event.getCategory().length() > 80) {
-            throw new IllegalArgumentException("Event category cannot exceed 80 characters.");
-        }
+        event.setCategory(ValidationUtil.requireText(event.getCategory(), "Event category", 80));
 
         List<Long> locationIds = event.getLocationIds();
         if (locationIds == null || locationIds.isEmpty()) {
@@ -219,6 +227,11 @@ public class EventManager {
 
         if (event.getEventStatus() == null) {
             event.setEventStatus(EventStatus.DRAFT);
+        }
+
+        if (excludeEventId == null && event.getEventStatus() == EventStatus.PUBLISHED
+                && event.getEndDateTime().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Cannot publish a new event whose schedule is already in the past.");
         }
 
         if (event.getEventStatus() != EventStatus.CANCELLED) {
