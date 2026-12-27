@@ -59,8 +59,8 @@ class RegistrationConcurrencyAndCapacityTest {
     @Test
     void enforcesTicketIsolationAndSeparateTicketVsEventCaps() throws Exception {
         String suffix = String.valueOf(System.currentTimeMillis());
-        Student s1 = authService.registerUser("Cap1", "cap1_" + suffix + "@sit.edu", "pass1234");
-        Student s2 = authService.registerUser("Cap2", "cap2_" + suffix + "@sit.edu", "pass1234");
+        Student s1 = authService.registerUser("Dawit", "Mamo", "cap1_" + suffix + "@sit.edu", "pass1234");
+        Student s2 = authService.registerUser("Eden", "Solomon", "cap2_" + suffix + "@sit.edu", "pass1234");
         userIds.addAll(List.of(s1.getUserId(), s2.getUserId()));
 
         Person organizer = userDAO.findById(2L);
