@@ -64,9 +64,9 @@ class RegistrationManagerTest {
     @Test
     void fullRegistrationWaitlistPromotionAndReregistrationFlow() throws Exception {
         String suffix = String.valueOf(System.currentTimeMillis());
-        Student s1 = authService.registerUser("Reg Student 1", "rs1_" + suffix + "@sit.edu", "pass1234");
-        Student s2 = authService.registerUser("Reg Student 2", "rs2_" + suffix + "@sit.edu", "pass1234");
-        Student s3 = authService.registerUser("Reg Student 3", "rs3_" + suffix + "@sit.edu", "pass1234");
+        Student s1 = authService.registerUser("Hanna", "Alemu", "rs1_" + suffix + "@sit.edu", "pass1234");
+        Student s2 = authService.registerUser("Kebede", "Tesfaye", "rs2_" + suffix + "@sit.edu", "pass1234");
+        Student s3 = authService.registerUser("Lensa", "Worku", "rs3_" + suffix + "@sit.edu", "pass1234");
         createdUserIds.addAll(List.of(s1.getUserId(), s2.getUserId(), s3.getUserId()));
 
         Person organizer = userDAO.findById(2L);
