@@ -1,13 +1,23 @@
 package com.sit.campusevents.controllers;
 
 import com.sit.campusevents.dao.CampusLocationDAO;
+import com.sit.campusevents.dao.EventDAO.EventDetails;
+import com.sit.campusevents.dao.EventDAO.EventLocationDetail;
+import com.sit.campusevents.dao.EventDAO.EventOrganizerDetail;
+import com.sit.campusevents.dao.EventDAO.EventRegistrationSummary;
+import com.sit.campusevents.dao.ReportDAO.EventRegistrationReportRow;
 import com.sit.campusevents.models.CampusLocation;
 import com.sit.campusevents.models.Event;
 import com.sit.campusevents.models.EventStatus;
 import com.sit.campusevents.models.TicketType;
 import com.sit.campusevents.services.EventManager;
+import com.sit.campusevents.services.EventOrganizerService;
+import com.sit.campusevents.services.ReportManager;
+import com.sit.campusevents.services.SessionManager;
 import com.sit.campusevents.services.TicketTypeManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
+import com.sit.campusevents.utils.ValidationUtil;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -23,10 +33,13 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -39,30 +52,41 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 public class EventController {
 
     private static final String ORANGE = "#E65B35";
     private static final String TEXT = "#292929";
+    private static final String MUTED = "#777777";
     private static final String BORDER = "#DDDDDD";
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final long organizerId;
+    private final BiConsumer<String, Long> navigateWithEvent;
 
     private final EventManager eventManager = new EventManager();
     private final TicketTypeManager ticketTypeManager = new TicketTypeManager();
     private final CampusLocationDAO locationDAO = new CampusLocationDAO();
+    private final EventOrganizerService organizerService = new EventOrganizerService();
+    private final ReportManager reportManager = new ReportManager();
 
     private final BorderPane root = new BorderPane();
+    private final ScrollPane mainScrollPane = new ScrollPane();
+    private final HBox bottomActionsBar;
+    private VBox ticketsPanel;
 
     // Manage existing events controls
     private final TextField searchEventsField = new TextField();
     private final ComboBox<String> statusFilterBox = new ComboBox<>();
     private final TableView<Event> eventsTable = new TableView<>();
+    private final Label eventsBanner = UiHelper.createFeedbackBanner();
 
-    // Event form controls (preserved)
+    // Event form controls
     private final Label formHeadingLabel = new Label("Create New Event");
+    private final Label eventFormBanner = UiHelper.createFeedbackBanner();
     private final TextField titleField = new TextField();
     private final ComboBox<String> categoryBox = new ComboBox<>();
     private final TextArea descriptionArea = new TextArea();
@@ -79,8 +103,9 @@ public class EventController {
     private final Button publishButton = new Button("Publish Event");
     private final Button newEventButton = new Button("New Event Mode");
 
-    // Ticket types management controls for selected event
+    // Ticket types management controls
     private final Label ticketHeaderLabel = new Label("Ticket Types (Select an event above)");
+    private final Label ticketBanner = UiHelper.createFeedbackBanner();
     private final TableView<TicketType> ticketTable = new TableView<>();
     private final TextField ticketNameField = new TextField();
     private final TextField ticketDescField = new TextField();
@@ -93,36 +118,39 @@ public class EventController {
     private TicketType editingTicket;
 
     public EventController(long organizerId) {
+        this(organizerId, null);
+    }
+
+    public EventController(long organizerId, BiConsumer<String, Long> navigateWithEvent) {
         this.organizerId = organizerId;
+        this.navigateWithEvent = navigateWithEvent;
 
         root.setStyle("-fx-background-color: #F5F5F5;");
 
         VBox pageContent = new VBox(20);
         pageContent.setPadding(new Insets(30));
 
+        this.ticketsPanel = createTicketsPanel();
         pageContent.getChildren().addAll(
                 createHeader(),
                 createManageEventsPanel(),
                 createEventForm(),
-                createTicketsPanel()
+                ticketsPanel
         );
 
-        ScrollPane scrollPane = new ScrollPane(pageContent);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollPane.setPannable(true);
-        scrollPane.setStyle("-fx-background: #F5F5F5; -fx-background-color: #F5F5F5;");
+        mainScrollPane.setContent(pageContent);
+        mainScrollPane.setFitToWidth(true);
+        mainScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        mainScrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        mainScrollPane.setPannable(true);
+        mainScrollPane.setStyle("-fx-background: #F5F5F5; -fx-background-color: #F5F5F5;");
 
-        root.setCenter(scrollPane);
+        this.bottomActionsBar = createActionButtons();
+        bottomActionsBar.setPadding(new Insets(12, 30, 16, 30));
+        bottomActionsBar.setAlignment(Pos.CENTER_LEFT);
+        bottomActionsBar.setStyle("-fx-background-color: white; -fx-border-color: #DDDDDD transparent transparent transparent;");
 
-        HBox actions = createActionButtons();
-        actions.setPadding(new Insets(12, 30, 16, 30));
-        actions.setAlignment(Pos.CENTER_LEFT);
-        actions.setStyle("-fx-background-color: white; -fx-border-color: #DDDDDD transparent transparent transparent;");
-
-        root.setBottom(actions);
-
+        showMainView();
         loadCampusLocations();
         refreshEventsTable();
     }
@@ -131,13 +159,18 @@ public class EventController {
         return root;
     }
 
+    private void showMainView() {
+        root.setCenter(mainScrollPane);
+        root.setBottom(bottomActionsBar);
+    }
+
     // PAGE HEADER
     private VBox createHeader() {
         Label heading = new Label("Events & Tickets");
         heading.setStyle("-fx-font-size: 25px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
 
         Label subtitle = new Label(
-                "Create, edit, publish, complete, or cancel events and manage ticket types at SIT."
+                "Inspect event details, create, edit, publish, complete, or cancel events and manage ticket types at SIT."
         );
         subtitle.setStyle("-fx-text-fill: #777777; -fx-font-size: 13px;");
 
@@ -151,13 +184,14 @@ public class EventController {
         panel.setStyle("-fx-background-color: white; -fx-border-color: " + BORDER + ";");
 
         searchEventsField.setPromptText("Search events by title...");
-        searchEventsField.setPrefWidth(240);
+        searchEventsField.setPrefWidth(210);
         styleInput(searchEventsField);
+        searchEventsField.setOnAction(e -> refreshEventsTable());
 
         statusFilterBox.setItems(FXCollections.observableArrayList(
                 "ALL", "DRAFT", "PUBLISHED", "CANCELLED", "COMPLETED"));
         statusFilterBox.setValue("ALL");
-        statusFilterBox.setPrefWidth(150);
+        statusFilterBox.setPrefWidth(135);
         styleInput(statusFilterBox);
         statusFilterBox.setOnAction(e -> refreshEventsTable());
 
@@ -165,12 +199,16 @@ public class EventController {
         styleSecondaryButton(searchBtn);
         searchBtn.setOnAction(e -> refreshEventsTable());
 
+        Button viewDetailsBtn = new Button("View Details");
+        stylePrimaryButton(viewDetailsBtn);
+        viewDetailsBtn.setOnAction(e -> openSelectedEventDetails());
+
         Button editBtn = new Button("Edit Selected");
         styleSecondaryButton(editBtn);
         editBtn.setOnAction(e -> loadSelectedEventIntoForm());
 
         Button publishSelBtn = new Button("Publish");
-        stylePrimaryButton(publishSelBtn);
+        styleSecondaryButton(publishSelBtn);
         publishSelBtn.setOnAction(e -> changeSelectedEventStatus(EventStatus.PUBLISHED));
 
         Button completeSelBtn = new Button("Mark Completed");
@@ -181,8 +219,8 @@ public class EventController {
         styleSecondaryButton(cancelSelBtn);
         cancelSelBtn.setOnAction(e -> changeSelectedEventStatus(EventStatus.CANCELLED));
 
-        HBox toolbar = new HBox(10, searchEventsField, statusFilterBox, searchBtn, editBtn,
-                publishSelBtn, completeSelBtn, cancelSelBtn);
+        HBox toolbar = new HBox(8, searchEventsField, statusFilterBox, searchBtn,
+                viewDetailsBtn, editBtn, publishSelBtn, completeSelBtn, cancelSelBtn);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
         TableColumn<Event, String> idCol = new TableColumn<>("ID");
@@ -196,21 +234,21 @@ public class EventController {
         TableColumn<Event, String> catCol = new TableColumn<>("Category");
         catCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getCategory() != null ? c.getValue().getCategory() : "-"));
-        catCol.setPrefWidth(100);
+        catCol.setPrefWidth(110);
 
         TableColumn<Event, String> venueCol = new TableColumn<>("Venues");
         venueCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getVenueSummary() != null ? c.getValue().getVenueSummary() : "-"));
-        venueCol.setPrefWidth(180);
+        venueCol.setPrefWidth(175);
 
         TableColumn<Event, String> startCol = new TableColumn<>("Starts");
         startCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getStartDateTime().format(DT_FMT)));
-        startCol.setPrefWidth(125);
+        startCol.setPrefWidth(120);
 
         TableColumn<Event, String> deadCol = new TableColumn<>("Deadline");
         deadCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getRegistrationDeadline().format(DT_FMT)));
-        deadCol.setPrefWidth(125);
+        deadCol.setPrefWidth(120);
 
         TableColumn<Event, String> capCol = new TableColumn<>("Cap");
         capCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getCapacity())));
@@ -221,15 +259,368 @@ public class EventController {
         statusCol.setPrefWidth(95);
 
         eventsTable.getColumns().addAll(List.of(idCol, titleCol, catCol, venueCol, startCol, deadCol, capCol, statusCol));
-        eventsTable.setPrefHeight(200);
+        eventsTable.setPrefHeight(215);
         eventsTable.setPlaceholder(new Label("No events found."));
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, oldEv, newEv) -> refreshTicketsForEvent(newEv));
+        eventsTable.setRowFactory(tv -> {
+            TableRow<Event> row = new TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2 && !row.isEmpty()) {
+                    openEventDetailsView(row.getItem().getEventId());
+                }
+            });
+            return row;
+        });
 
-        panel.getChildren().addAll(sectionHeading("Manage Existing Events"), toolbar, eventsTable);
+        panel.getChildren().addAll(sectionHeading("Manage Existing Events (Double-click or View Details)"),
+                eventsBanner, toolbar, eventsTable);
         return panel;
     }
 
-    // EVENT FORM (preserved structure)
+    // COMPLETE EVENT DETAILS VIEW (ISSUE 1)
+    private void openSelectedEventDetails() {
+        Event selected = eventsTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            UiHelper.showErrorBanner(eventsBanner, "Please select an event from the table first to view details.");
+            return;
+        }
+        UiHelper.clearBanner(eventsBanner);
+        openEventDetailsView(selected.getEventId());
+    }
+
+    private void openEventDetailsView(long eventId) {
+        VBox page = new VBox(18);
+        page.setPadding(new Insets(30));
+        page.setStyle("-fx-background-color: #F5F5F5;");
+
+        Button backBtn = new Button("<- Back to Events & Tickets");
+        styleSecondaryButton(backBtn);
+        backBtn.setOnAction(e -> {
+            showMainView();
+            refreshEventsTable();
+        });
+
+        Label detailsBanner = UiHelper.createFeedbackBanner();
+        EventDetails details;
+        try {
+            details = eventManager.getEventDetails(eventId);
+        } catch (SQLException | SecurityException | IllegalArgumentException ex) {
+            Label title = new Label("Event Details Unavailable");
+            title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
+            UiHelper.showErrorBanner(detailsBanner, ErrorHandler.toUserMessage(ex, "Loading event details"));
+            page.getChildren().addAll(backBtn, title, detailsBanner);
+            ScrollPane errScroll = wrapDetailsScroll(page);
+            root.setCenter(errScroll);
+            root.setBottom(null);
+            return;
+        }
+
+        if (details == null || details.event() == null) {
+            Label title = new Label("Event Not Found");
+            title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
+            UiHelper.showErrorBanner(detailsBanner, "The selected event (#" + eventId + ") no longer exists in the database.");
+            page.getChildren().addAll(backBtn, title, detailsBanner);
+            root.setCenter(wrapDetailsScroll(page));
+            root.setBottom(null);
+            return;
+        }
+
+        Event ev = details.event();
+        EventRegistrationSummary reg = details.registrationSummary();
+        int remainingCap = Math.max(0, ev.getCapacity() - reg.confirmedRegistrations());
+
+        Label heading = new Label("Event #" + ev.getEventId() + " — " + ev.getTitle());
+        heading.setWrapText(true);
+        heading.setStyle("-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
+
+        HBox topRow = new HBox(12, heading, new Region(), backBtn);
+        HBox.setHgrow(topRow.getChildren().get(1), Priority.ALWAYS);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+
+        // 1. Basic Information Card
+        VBox basicCard = detailCard("Basic Information");
+        GridPane basicGrid = createInfoGrid();
+        addInfoPair(basicGrid, 0, 0, "Event ID", String.valueOf(ev.getEventId()));
+        addInfoPair(basicGrid, 1, 0, "Status", ev.getEventStatus().name());
+        addInfoPair(basicGrid, 0, 1, "Category", ev.getCategory() != null ? ev.getCategory() : "Not specified");
+        addInfoPair(basicGrid, 1, 1, "Created Date", ev.getCreatedAt() != null ? ev.getCreatedAt().format(DT_FMT) : "Unavailable");
+        addInfoPair(basicGrid, 0, 2, "Last Updated", ev.getUpdatedAt() != null ? ev.getUpdatedAt().format(DT_FMT) : "Unavailable");
+
+        Label descHeading = new Label("Description");
+        descHeading.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + MUTED + ";");
+        Label descBody = new Label(ev.getDescription() != null && !ev.getDescription().isBlank()
+                ? ev.getDescription() : "No description provided.");
+        descBody.setWrapText(true);
+        descBody.setStyle("-fx-font-size: 13px; -fx-text-fill: " + TEXT + ";");
+        basicCard.getChildren().addAll(basicGrid, UiHelper.separator(), descHeading, descBody);
+
+        // 2. Schedule & Venue Card
+        VBox scheduleVenueCard = detailCard("Schedule & Campus Venue");
+        GridPane schedGrid = createInfoGrid();
+        addInfoPair(schedGrid, 0, 0, "Start Date", ev.getStartDateTime().format(DATE_FMT));
+        addInfoPair(schedGrid, 1, 0, "Start Time", ev.getStartDateTime().format(TIME_FMT));
+        addInfoPair(schedGrid, 0, 1, "End Date", ev.getEndDateTime().format(DATE_FMT));
+        addInfoPair(schedGrid, 1, 1, "End Time", ev.getEndDateTime().format(TIME_FMT));
+        addInfoPair(schedGrid, 0, 2, "Registration Deadline", ev.getRegistrationDeadline().format(DT_FMT));
+
+        VBox venueListBox = new VBox(6);
+        Label venueHeader = new Label("Assigned Venue(s)");
+        venueHeader.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + MUTED + ";");
+        venueListBox.getChildren().add(venueHeader);
+        if (details.locations().isEmpty()) {
+            Label noLoc = new Label(ev.getVenueSummary() != null && !ev.getVenueSummary().isBlank()
+                    ? ev.getVenueSummary()
+                    : "No linked campus venue records.");
+            noLoc.setStyle("-fx-font-size: 13px; -fx-text-fill: " + TEXT + ";");
+            venueListBox.getChildren().add(noLoc);
+        } else {
+            for (EventLocationDetail loc : details.locations()) {
+                String line = "Building: " + loc.buildingName()
+                        + "  |  Level/Parent: " + (loc.parentName() != null ? loc.parentName() : "Top Level")
+                        + "  |  Space/Room: " + loc.locationName() + " (" + loc.locationType() + ")"
+                        + "  |  Path: " + loc.hierarchyPath();
+                Label l = new Label(line);
+                l.setWrapText(true);
+                l.setStyle("-fx-font-size: 13px; -fx-text-fill: " + TEXT + ";");
+                venueListBox.getChildren().add(l);
+            }
+        }
+        scheduleVenueCard.getChildren().addAll(schedGrid, UiHelper.separator(), venueListBox);
+
+        // 3. Capacity, Registrations & Organizers Card
+        VBox capOrgCard = detailCard("Capacity, Registrations & Organizers");
+        GridPane regGrid = createInfoGrid();
+        addInfoPair(regGrid, 0, 0, "Maximum Capacity", String.valueOf(ev.getCapacity()));
+        addInfoPair(regGrid, 1, 0, "Remaining Capacity", String.valueOf(remainingCap));
+        addInfoPair(regGrid, 0, 1, "Confirmed Registrations", String.valueOf(reg.confirmedRegistrations()));
+        addInfoPair(regGrid, 1, 1, "Waiting List Entries", String.valueOf(reg.waitlistedRegistrations()));
+        addInfoPair(regGrid, 0, 2, "Cancelled Registrations", String.valueOf(reg.cancelledRegistrations()));
+        addInfoPair(regGrid, 1, 2, "Total Registration Records", String.valueOf(reg.totalRegistrations()));
+
+        VBox orgListBox = new VBox(6);
+        Label orgHeader = new Label("Organizer Information");
+        orgHeader.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: " + MUTED + ";");
+        orgListBox.getChildren().add(orgHeader);
+        if (details.organizers().isEmpty()) {
+            Label noOrg = new Label("No active organizer assigned.");
+            noOrg.setStyle("-fx-font-size: 13px; -fx-text-fill: " + MUTED + ";");
+            orgListBox.getChildren().add(noOrg);
+        } else {
+            for (EventOrganizerDetail org : details.organizers()) {
+                Label l = new Label(org.fullName() + " <" + org.email() + "> — " + org.assignmentType());
+                l.setWrapText(true);
+                l.setStyle("-fx-font-size: 13px; -fx-text-fill: " + TEXT + ";");
+                orgListBox.getChildren().add(l);
+            }
+        }
+        capOrgCard.getChildren().addAll(regGrid, UiHelper.separator(), orgListBox);
+
+        // 4. Tickets Table Card
+        VBox ticketCard = detailCard("Ticket Categories (" + details.ticketTypes().size() + ")");
+        TableView<TicketType> dtTable = new TableView<>();
+        TableColumn<TicketType, String> tNameCol = new TableColumn<>("Ticket Name");
+        tNameCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getTicketName()));
+        tNameCol.setPrefWidth(170);
+
+        TableColumn<TicketType, String> tDescCol = new TableColumn<>("Description");
+        tDescCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getDescription() != null ? c.getValue().getDescription() : "-"));
+        tDescCol.setPrefWidth(240);
+
+        TableColumn<TicketType, String> tPriceCol = new TableColumn<>("Price (ETB)");
+        tPriceCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getPrice().toPlainString()));
+        tPriceCol.setPrefWidth(95);
+
+        TableColumn<TicketType, String> tCapCol = new TableColumn<>("Capacity");
+        tCapCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getTicketCapacity())));
+        tCapCol.setPrefWidth(80);
+
+        TableColumn<TicketType, String> tConfCol = new TableColumn<>("Confirmed");
+        tConfCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getConfirmedCount())));
+        tConfCol.setPrefWidth(85);
+
+        TableColumn<TicketType, String> tRemCol = new TableColumn<>("Remaining");
+        tRemCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(String.valueOf(c.getValue().getRemainingCapacity())));
+        tRemCol.setPrefWidth(85);
+
+        dtTable.getColumns().addAll(List.of(tNameCol, tDescCol, tPriceCol, tCapCol, tConfCol, tRemCol));
+        dtTable.setItems(FXCollections.observableArrayList(details.ticketTypes()));
+        dtTable.setPrefHeight(160);
+        dtTable.setPlaceholder(new Label("No ticket types configured for this event yet."));
+        ticketCard.getChildren().add(dtTable);
+
+        // 5. Event Management Actions Card (status & permission aware)
+        VBox actionsCard = detailCard("Event Management Actions");
+        boolean canManage = SessionManager.isAdmin()
+                || organizerServiceSafeAccess(ev.getEventId());
+        boolean immutableState = ev.getEventStatus() == EventStatus.COMPLETED
+                || ev.getEventStatus() == EventStatus.CANCELLED;
+
+        Button editEvBtn = new Button("Edit Event");
+        stylePrimaryButton(editEvBtn);
+        editEvBtn.setDisable(!canManage);
+        editEvBtn.setOnAction(e -> {
+            showMainView();
+            loadEventIntoForm(ev);
+            mainScrollPane.setVvalue(0.45);
+        });
+
+        Button publishEvBtn = new Button("Publish Event");
+        styleSecondaryButton(publishEvBtn);
+        publishEvBtn.setDisable(!canManage || ev.getEventStatus() != EventStatus.DRAFT);
+        publishEvBtn.setOnAction(e -> {
+            try {
+                eventManager.changeEventStatus(ev.getEventId(), EventStatus.PUBLISHED);
+                openEventDetailsView(ev.getEventId());
+            } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
+                UiHelper.showErrorBanner(detailsBanner, ErrorHandler.toUserMessage(ex, "Publishing event"));
+            }
+        });
+
+        Button completeEvBtn = new Button("Mark Completed");
+        styleSecondaryButton(completeEvBtn);
+        completeEvBtn.setDisable(!canManage || ev.getEventStatus() != EventStatus.PUBLISHED);
+        completeEvBtn.setOnAction(e -> {
+            try {
+                eventManager.changeEventStatus(ev.getEventId(), EventStatus.COMPLETED);
+                openEventDetailsView(ev.getEventId());
+            } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
+                UiHelper.showErrorBanner(detailsBanner, ErrorHandler.toUserMessage(ex, "Completing event"));
+            }
+        });
+
+        Button cancelEvBtn = new Button("Cancel Event");
+        styleSecondaryButton(cancelEvBtn);
+        cancelEvBtn.setDisable(!canManage || immutableState);
+        cancelEvBtn.setOnAction(e -> {
+            if (!UiHelper.confirmAction("Cancel Event", "Cancel '" + ev.getTitle() + "'? This cannot be undone.")) {
+                return;
+            }
+            try {
+                eventManager.changeEventStatus(ev.getEventId(), EventStatus.CANCELLED);
+                openEventDetailsView(ev.getEventId());
+            } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
+                UiHelper.showErrorBanner(detailsBanner, ErrorHandler.toUserMessage(ex, "Cancelling event"));
+            }
+        });
+
+        Button manageTicketsBtn = new Button("Manage Tickets");
+        styleSecondaryButton(manageTicketsBtn);
+        manageTicketsBtn.setDisable(!canManage);
+        manageTicketsBtn.setOnAction(e -> {
+            showMainView();
+            eventsTable.getItems().stream()
+                    .filter(item -> item.getEventId() == ev.getEventId())
+                    .findFirst()
+                    .ifPresent(item -> eventsTable.getSelectionModel().select(item));
+            refreshTicketsForEvent(ev);
+            mainScrollPane.setVvalue(1.0);
+        });
+
+        Button viewRegsBtn = new Button("View Registrations");
+        styleSecondaryButton(viewRegsBtn);
+        viewRegsBtn.setDisable(!canManage);
+        viewRegsBtn.setOnAction(e -> {
+            if (navigateWithEvent != null) {
+                navigateWithEvent.accept("Registrations", ev.getEventId());
+            } else {
+                root.setCenter(new RegistrationController(organizerId, ev.getEventId()).getView());
+                root.setBottom(null);
+            }
+        });
+
+        Button viewAttBtn = new Button("View Attendance");
+        styleSecondaryButton(viewAttBtn);
+        viewAttBtn.setDisable(!canManage);
+        viewAttBtn.setOnAction(e -> {
+            if (navigateWithEvent != null) {
+                navigateWithEvent.accept("Attendance", ev.getEventId());
+            } else {
+                root.setCenter(new AttendanceController(organizerId, ev.getEventId()).getView());
+                root.setBottom(null);
+            }
+        });
+
+        Button viewRepBtn = new Button("View Event Report");
+        styleSecondaryButton(viewRepBtn);
+        viewRepBtn.setDisable(!canManage);
+        viewRepBtn.setOnAction(e -> showScopedReportModal(ev));
+
+        HBox actionRow1 = new HBox(10, editEvBtn, publishEvBtn, completeEvBtn, cancelEvBtn);
+        HBox actionRow2 = new HBox(10, manageTicketsBtn, viewRegsBtn, viewAttBtn, viewRepBtn);
+        actionsCard.getChildren().addAll(actionRow1, actionRow2);
+
+        page.getChildren().addAll(topRow, detailsBanner, basicCard, scheduleVenueCard, capOrgCard, ticketCard, actionsCard);
+        root.setCenter(wrapDetailsScroll(page));
+        root.setBottom(null);
+    }
+
+    private boolean organizerServiceSafeAccess(long eventId) {
+        try {
+            organizerService.requireEventAccess(eventId);
+            return true;
+        } catch (SQLException | SecurityException | IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private void showScopedReportModal(Event ev) {
+        try {
+            List<EventRegistrationReportRow> rows = reportManager.getScopedEventReport(ev.getEventId(), ev.getOrganizerId());
+            if (rows.isEmpty()) {
+                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Event Report",
+                        "No report summary is currently available for '" + ev.getTitle() + "'.");
+                return;
+            }
+            EventRegistrationReportRow r = rows.get(0);
+            String summary = "Event: " + r.eventTitle() + " (#" + r.eventId() + ")\n"
+                    + "Status: " + r.status() + " | Capacity: " + r.capacity() + "\n"
+                    + "Confirmed: " + r.confirmed() + " | Waitlisted: " + r.waitlisted() + " | Cancelled: " + r.cancelled() + "\n"
+                    + "Student Attendance — Present: " + r.present() + " | Absent: " + r.absent()
+                    + " (" + r.attendanceRatePercent() + "%)\n"
+                    + "Special Guests — Total: " + r.totalGuests()
+                    + " | Confirmed: " + r.confirmedGuests()
+                    + " | Present: " + r.presentGuests();
+            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Event Report — " + ev.getTitle(), summary);
+        } catch (SQLException | SecurityException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Event Report",
+                    ErrorHandler.toUserMessage(ex, "Loading event report"));
+        }
+    }
+
+    private ScrollPane wrapDetailsScroll(VBox page) {
+        ScrollPane sp = new ScrollPane(page);
+        sp.setFitToWidth(true);
+        sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        sp.setStyle("-fx-background: #F5F5F5; -fx-background-color: #F5F5F5;");
+        return sp;
+    }
+
+    private VBox detailCard(String title) {
+        VBox card = new VBox(12);
+        card.setPadding(new Insets(20));
+        card.setStyle("-fx-background-color: white; -fx-border-color: " + BORDER + ";");
+        card.getChildren().add(sectionHeading(title));
+        return card;
+    }
+
+    private GridPane createInfoGrid() {
+        GridPane grid = new GridPane();
+        grid.setHgap(28);
+        grid.setVgap(10);
+        return grid;
+    }
+
+    private void addInfoPair(GridPane grid, int colPair, int row, String label, String value) {
+        Label k = new Label(label);
+        k.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: " + MUTED + ";");
+        Label v = new Label(value != null ? value : "-");
+        v.setWrapText(true);
+        v.setStyle("-fx-font-size: 13px; -fx-text-fill: " + TEXT + ";");
+        grid.add(new VBox(2, k, v), colPair, row);
+    }
+
+    // EVENT FORM
     private VBox createEventForm() {
         VBox form = new VBox(17);
         form.setPadding(new Insets(25));
@@ -243,13 +634,14 @@ public class EventController {
         categoryBox.setItems(FXCollections.observableArrayList(
                 "Academic", "Technology", "Workshop", "Seminar", "Conference", "Cultural", "Sports", "Other"
         ));
-        categoryBox.setPromptText("Select event category");
+        categoryBox.setEditable(true);
+        categoryBox.setPromptText("Select or enter event category");
         categoryBox.setMaxWidth(Double.MAX_VALUE);
         styleInput(categoryBox);
 
         HBox basicRow = new HBox(20,
-                createField("Event Title", titleField),
-                createField("Category", categoryBox));
+                createField("Event Title *", titleField),
+                createField("Category *", categoryBox));
         HBox.setHgrow(basicRow.getChildren().get(0), Priority.ALWAYS);
         HBox.setHgrow(basicRow.getChildren().get(1), Priority.ALWAYS);
 
@@ -275,14 +667,14 @@ public class EventController {
         styleInput(deadlineTimeField);
 
         HBox startRow = new HBox(15,
-                createField("Start Date", startDatePicker),
-                createField("Start Time (HH:mm)", startTimeField));
+                createField("Start Date *", startDatePicker),
+                createField("Start Time (HH:mm) *", startTimeField));
         HBox endRow = new HBox(15,
-                createField("End Date", endDatePicker),
-                createField("End Time (HH:mm)", endTimeField));
+                createField("End Date *", endDatePicker),
+                createField("End Time (HH:mm) *", endTimeField));
         HBox deadlineRow = new HBox(15,
-                createField("Registration Deadline", deadlineDatePicker),
-                createField("Deadline Time (HH:mm)", deadlineTimeField));
+                createField("Registration Deadline *", deadlineDatePicker),
+                createField("Deadline Time (HH:mm) *", deadlineTimeField));
 
         for (HBox row : List.of(startRow, endRow, deadlineRow)) {
             HBox.setHgrow(row.getChildren().get(0), Priority.ALWAYS);
@@ -290,13 +682,13 @@ public class EventController {
         }
 
         Label capacityHeading = sectionHeading("Registration Capacity");
-        capacityField.setPromptText("Maximum number of attendees");
+        capacityField.setPromptText("Maximum number of attendees (positive integer)");
         styleInput(capacityField);
-        VBox capacitySection = createField("Maximum Event Capacity", capacityField);
+        VBox capacitySection = createField("Maximum Event Capacity *", capacityField);
 
         Label venueHeading = sectionHeading("SIT Campus Locations");
         Label venueDescription = new Label(
-                "Select one or more locations for this event. You can select multiple locations.");
+                "Select one or more active locations for this event.");
         venueDescription.setStyle("-fx-text-fill: #777777;");
 
         locationList.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
@@ -309,6 +701,7 @@ public class EventController {
 
         form.getChildren().addAll(
                 formHeadingLabel,
+                eventFormBanner,
                 basicRow,
                 createField("Description", descriptionArea),
                 separator(),
@@ -327,7 +720,7 @@ public class EventController {
         return form;
     }
 
-    // TICKET TYPES PANEL (M6)
+    // TICKET TYPES PANEL
     private VBox createTicketsPanel() {
         VBox panel = new VBox(14);
         panel.setPadding(new Insets(25));
@@ -364,20 +757,20 @@ public class EventController {
         ticketTable.setPrefHeight(150);
         ticketTable.setPlaceholder(new Label("No ticket types created for this event yet."));
 
-        ticketNameField.setPromptText("e.g., Standard Student Pass");
+        ticketNameField.setPromptText("e.g., Standard Student Pass *");
         styleInput(ticketNameField);
         ticketDescField.setPromptText("Optional ticket details");
         styleInput(ticketDescField);
-        ticketPriceField.setPromptText("0.00");
+        ticketPriceField.setPromptText("0.00 *");
         styleInput(ticketPriceField);
-        ticketCapField.setPromptText("e.g., 50");
+        ticketCapField.setPromptText("e.g., 50 *");
         styleInput(ticketCapField);
 
         HBox row = new HBox(12,
-                createField("Ticket Name", ticketNameField),
+                createField("Ticket Name *", ticketNameField),
                 createField("Description", ticketDescField),
-                createField("Price (ETB)", ticketPriceField),
-                createField("Capacity", ticketCapField));
+                createField("Price (ETB) *", ticketPriceField),
+                createField("Capacity *", ticketCapField));
         for (int i = 0; i < 4; i++) {
             HBox.setHgrow(row.getChildren().get(i), Priority.ALWAYS);
         }
@@ -397,7 +790,7 @@ public class EventController {
         resetTicketBtn.setOnAction(e -> clearTicketForm());
 
         HBox ticketActions = new HBox(10, saveTicketBtn, editTicketBtn, deleteTicketBtn, resetTicketBtn);
-        panel.getChildren().addAll(ticketHeaderLabel, ticketTable, row, ticketActions);
+        panel.getChildren().addAll(ticketHeaderLabel, ticketBanner, ticketTable, row, ticketActions);
         return panel;
     }
 
@@ -411,8 +804,8 @@ public class EventController {
             }
         } catch (SQLException exception) {
             locationList.setPlaceholder(new Label("Unable to load campus locations."));
-            showAlert(Alert.AlertType.ERROR,
-                    "Could not retrieve SIT campus locations:\n" + exception.getMessage());
+            UiHelper.showErrorBanner(eventFormBanner,
+                    ErrorHandler.toUserMessage(exception, "Loading campus venues"));
         }
     }
 
@@ -423,16 +816,22 @@ public class EventController {
             List<Event> events = eventManager.getOrganizerEvents(organizerId, searchEventsField.getText(), filter);
             eventsTable.setItems(FXCollections.observableArrayList(events));
         } catch (SQLException | SecurityException ex) {
-            showAlert(Alert.AlertType.ERROR, "Unable to load events: " + ex.getMessage());
+            UiHelper.showErrorBanner(eventsBanner, ErrorHandler.toUserMessage(ex, "Loading events"));
         }
     }
 
     private void loadSelectedEventIntoForm() {
         Event selected = eventsTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showAlert(Alert.AlertType.WARNING, "Select an event from the table to edit.");
+            UiHelper.showErrorBanner(eventsBanner, "Select an event from the table to edit.");
             return;
         }
+        UiHelper.clearBanner(eventsBanner);
+        loadEventIntoForm(selected);
+    }
+
+    private void loadEventIntoForm(Event selected) {
+        UiHelper.clearBanner(eventFormBanner);
         editingEvent = selected;
         formHeadingLabel.setText("Edit Event #" + selected.getEventId() + " (" + selected.getEventStatus() + ")");
         draftButton.setText("Save Changes (Keep/Draft)");
@@ -461,7 +860,7 @@ public class EventController {
     private void changeSelectedEventStatus(EventStatus newStatus) {
         Event selected = eventsTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showAlert(Alert.AlertType.WARNING, "Select an event first.");
+            UiHelper.showErrorBanner(eventsBanner, "Select an event first.");
             return;
         }
         if (newStatus == EventStatus.CANCELLED && !UiHelper.confirmAction(
@@ -471,10 +870,10 @@ public class EventController {
         try {
             eventManager.changeEventStatus(selected.getEventId(), newStatus);
             refreshEventsTable();
-            showAlert(Alert.AlertType.INFORMATION,
+            UiHelper.showSuccessBanner(eventsBanner,
                     "Event '" + selected.getTitle() + "' status updated to " + newStatus + ".");
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-            showAlert(Alert.AlertType.ERROR, ex.getMessage());
+            UiHelper.showErrorBanner(eventsBanner, ErrorHandler.toUserMessage(ex, "Updating event status"));
         }
     }
 
@@ -482,7 +881,7 @@ public class EventController {
         Event selectedEvent = eventsTable.getSelectionModel().getSelectedItem();
         TicketType selectedTicket = ticketTable.getSelectionModel().getSelectedItem();
         if (selectedEvent == null || selectedTicket == null) {
-            showAlert(Alert.AlertType.WARNING, "Select an event and a ticket type to delete.");
+            UiHelper.showErrorBanner(ticketBanner, "Select an event and a ticket type to delete.");
             return;
         }
         if (!UiHelper.confirmAction("Delete Ticket Type",
@@ -492,9 +891,9 @@ public class EventController {
         try {
             ticketTypeManager.deleteTicketType(selectedTicket.getTicketTypeId(), selectedEvent.getEventId());
             refreshTicketsForEvent(selectedEvent);
-            showAlert(Alert.AlertType.INFORMATION, "Ticket type deleted.");
+            UiHelper.showSuccessBanner(ticketBanner, "Ticket type '" + selectedTicket.getTicketName() + "' deleted.");
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-            showAlert(Alert.AlertType.ERROR, ex.getMessage());
+            UiHelper.showErrorBanner(ticketBanner, ErrorHandler.toUserMessage(ex, "Deleting ticket type"));
         }
     }
 
@@ -510,16 +909,17 @@ public class EventController {
             ticketTable.setItems(FXCollections.observableArrayList(
                     ticketTypeManager.getTicketTypesForEvent(event.getEventId())));
         } catch (SQLException ex) {
-            showAlert(Alert.AlertType.ERROR, "Unable to load ticket types: " + ex.getMessage());
+            UiHelper.showErrorBanner(ticketBanner, ErrorHandler.toUserMessage(ex, "Loading ticket types"));
         }
     }
 
     private void loadSelectedTicket() {
         TicketType selected = ticketTable.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            showAlert(Alert.AlertType.WARNING, "Select a ticket type to edit.");
+            UiHelper.showErrorBanner(ticketBanner, "Select a ticket type to edit.");
             return;
         }
+        UiHelper.clearBanner(ticketBanner);
         editingTicket = selected;
         ticketNameField.setText(selected.getTicketName());
         ticketDescField.setText(selected.getDescription() != null ? selected.getDescription() : "");
@@ -529,51 +929,40 @@ public class EventController {
     }
 
     private void saveTicketType() {
+        UiHelper.clearBanner(ticketBanner);
         Event selectedEvent = eventsTable.getSelectionModel().getSelectedItem();
         if (selectedEvent == null) {
-            showAlert(Alert.AlertType.WARNING, "Select an event in the table above first.");
+            UiHelper.showErrorBanner(ticketBanner, "Select an event in the table above first.");
             return;
         }
         try {
-            BigDecimal price;
-            try {
-                price = new BigDecimal(ticketPriceField.getText().trim());
-            } catch (NumberFormatException ex) {
-                throw new IllegalArgumentException("Enter a valid ticket price (e.g., 0.00).");
-            }
-            int cap;
-            try {
-                cap = Integer.parseInt(ticketCapField.getText().trim());
-            } catch (NumberFormatException ex) {
-                throw new IllegalArgumentException("Enter a valid ticket capacity.");
-            }
+            String name = ValidationUtil.requireText(ticketNameField.getText(), "Ticket name", 50);
+            String desc = ValidationUtil.trimMax(ticketDescField.getText(), 255, "Ticket description");
+            BigDecimal price = ValidationUtil.parseNonNegativeMoney(ticketPriceField.getText(), "Ticket price");
+            int cap = ValidationUtil.parsePositiveInt(ticketCapField.getText(), "Ticket capacity", selectedEvent.getCapacity());
 
             if (editingTicket == null) {
-                TicketType t = new TicketType(
-                        selectedEvent.getEventId(),
-                        ticketNameField.getText(),
-                        ticketDescField.getText(),
-                        price,
-                        cap
-                );
+                TicketType t = new TicketType(selectedEvent.getEventId(), name, desc, price, cap);
                 ticketTypeManager.createTicketType(t);
-                showAlert(Alert.AlertType.INFORMATION, "Ticket type created.");
+                refreshTicketsForEvent(selectedEvent);
+                UiHelper.showSuccessBanner(ticketBanner, "Ticket type '" + name + "' added successfully.");
             } else {
-                editingTicket.setTicketName(ticketNameField.getText());
-                editingTicket.setDescription(ticketDescField.getText());
+                editingTicket.setTicketName(name);
+                editingTicket.setDescription(desc);
                 editingTicket.setPrice(price);
                 editingTicket.setTicketCapacity(cap);
                 ticketTypeManager.updateTicketType(editingTicket);
-                showAlert(Alert.AlertType.INFORMATION, "Ticket type updated.");
+                refreshTicketsForEvent(selectedEvent);
+                UiHelper.showSuccessBanner(ticketBanner, "Ticket type '" + name + "' updated successfully.");
             }
-            refreshTicketsForEvent(selectedEvent);
-        } catch (IllegalArgumentException | SecurityException | SQLException ex) {
-            showAlert(Alert.AlertType.ERROR, ex.getMessage());
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException | SQLException ex) {
+            UiHelper.showErrorBanner(ticketBanner, ErrorHandler.toUserMessage(ex, "Saving ticket type"));
         }
     }
 
     private void clearTicketForm() {
         editingTicket = null;
+        UiHelper.clearBanner(ticketBanner);
         ticketNameField.clear();
         ticketDescField.clear();
         ticketPriceField.clear();
@@ -597,43 +986,43 @@ public class EventController {
         return buttons;
     }
 
-    // CREATE OR UPDATE EVENT
+    // CREATE OR UPDATE EVENT (preserves entered fields when validation or DB fails)
     private void saveEvent(EventStatus status) {
+        UiHelper.clearBanner(eventFormBanner);
         try {
+            String title = ValidationUtil.requireText(titleField.getText(), "Event title", 150);
+            String category = ValidationUtil.requireText(categoryBox.getValue(), "Event category", 80);
+            String description = ValidationUtil.trimMax(descriptionArea.getText(), 5000, "Description");
+
             if (startDatePicker.getValue() == null
                     || endDatePicker.getValue() == null
                     || deadlineDatePicker.getValue() == null) {
-                throw new IllegalArgumentException("Please select all event dates.");
+                throw new IllegalArgumentException("Start date, end date, and registration deadline are required.");
             }
 
-            int capacity;
-            try {
-                capacity = Integer.parseInt(capacityField.getText().trim());
-            } catch (NumberFormatException exception) {
-                throw new IllegalArgumentException("Enter a valid event capacity.");
-            }
+            LocalTime startTime = ValidationUtil.parseTime(startTimeField.getText(), "Start time");
+            LocalTime endTime = ValidationUtil.parseTime(endTimeField.getText(), "End time");
+            LocalTime deadlineTime = ValidationUtil.parseTime(deadlineTimeField.getText(), "Registration deadline time");
+            int capacity = ValidationUtil.parsePositiveInt(capacityField.getText(), "Maximum event capacity", 100000);
 
-            LocalDateTime start = LocalDateTime.of(
-                    startDatePicker.getValue(),
-                    LocalTime.parse(startTimeField.getText().trim()));
-            LocalDateTime end = LocalDateTime.of(
-                    endDatePicker.getValue(),
-                    LocalTime.parse(endTimeField.getText().trim()));
-            LocalDateTime deadline = LocalDateTime.of(
-                    deadlineDatePicker.getValue(),
-                    LocalTime.parse(deadlineTimeField.getText().trim()));
+            LocalDateTime start = LocalDateTime.of(startDatePicker.getValue(), startTime);
+            LocalDateTime end = LocalDateTime.of(endDatePicker.getValue(), endTime);
+            LocalDateTime deadline = LocalDateTime.of(deadlineDatePicker.getValue(), deadlineTime);
 
             List<Long> selectedLocationIds = new ArrayList<>();
             for (CampusLocation location : locationList.getSelectionModel().getSelectedItems()) {
                 selectedLocationIds.add(location.getLocationId());
             }
+            if (selectedLocationIds.isEmpty()) {
+                throw new IllegalArgumentException("Please select at least one SIT campus location.");
+            }
 
             if (editingEvent == null) {
                 Event event = new Event(
                         organizerId,
-                        titleField.getText(),
-                        descriptionArea.getText(),
-                        categoryBox.getValue(),
+                        title,
+                        description,
+                        category,
                         start,
                         end,
                         deadline,
@@ -643,12 +1032,17 @@ public class EventController {
                 event.setEventStatus(status);
                 eventManager.createEvent(event);
 
+                clearForm();
+                refreshEventsTable();
+                UiHelper.showSuccessBanner(eventFormBanner,
+                        "Event saved successfully (#" + event.getEventId() + ", status: " + status + ").");
                 showAlert(Alert.AlertType.INFORMATION,
-                        "Event created successfully!\nEvent ID: " + event.getEventId() + "\nStatus: " + status);
+                        "Event saved successfully!\nEvent ID: " + event.getEventId() + "\nStatus: " + status);
             } else {
-                editingEvent.setTitle(titleField.getText());
-                editingEvent.setDescription(descriptionArea.getText());
-                editingEvent.setCategory(categoryBox.getValue());
+                long updatedId = editingEvent.getEventId();
+                editingEvent.setTitle(title);
+                editingEvent.setDescription(description);
+                editingEvent.setCategory(category);
                 editingEvent.setStartDateTime(start);
                 editingEvent.setEndDateTime(end);
                 editingEvent.setRegistrationDeadline(deadline);
@@ -657,25 +1051,22 @@ public class EventController {
                 editingEvent.setEventStatus(status);
                 eventManager.updateEvent(editingEvent);
 
+                clearForm();
+                refreshEventsTable();
+                UiHelper.showSuccessBanner(eventFormBanner,
+                        "Event #" + updatedId + " updated successfully (status: " + status + ").");
                 showAlert(Alert.AlertType.INFORMATION,
-                        "Event #" + editingEvent.getEventId() + " updated!\nStatus: " + status);
+                        "Event #" + updatedId + " updated successfully!\nStatus: " + status);
             }
-
-            clearForm();
-            refreshEventsTable();
-        } catch (IllegalArgumentException | IllegalStateException | SecurityException exception) {
-            showAlert(Alert.AlertType.WARNING, exception.getMessage());
-        } catch (SQLException exception) {
-            showAlert(Alert.AlertType.ERROR, "Could not save the event:\n" + exception.getMessage());
-            exception.printStackTrace();
-        } catch (java.time.format.DateTimeParseException exception) {
-            showAlert(Alert.AlertType.WARNING, "Enter times in HH:mm format, for example 09:30.");
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException | SQLException ex) {
+            UiHelper.showErrorBanner(eventFormBanner, ErrorHandler.toUserMessage(ex, "Saving event"));
         }
     }
 
     // RESET FORM
     private void clearForm() {
         editingEvent = null;
+        UiHelper.clearBanner(eventFormBanner);
         formHeadingLabel.setText("Create New Event");
         draftButton.setText("Save as Draft");
         publishButton.setText("Publish Event");
