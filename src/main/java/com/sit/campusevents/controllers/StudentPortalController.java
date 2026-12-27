@@ -11,7 +11,9 @@ import com.sit.campusevents.services.EventManager;
 import com.sit.campusevents.services.RegistrationManager;
 import com.sit.campusevents.services.TicketTypeManager;
 import com.sit.campusevents.services.WaitingListManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
+import com.sit.campusevents.utils.ValidationUtil;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -337,8 +339,8 @@ public class StudentPortalController {
         ticketSelectBox.setPrefWidth(260);
         UiHelper.styleInput(ticketSelectBox);
 
-        phoneField.setPromptText("Phone number (optional)");
-        phoneField.setPrefWidth(200);
+        phoneField.setPromptText("Phone number (optional, e.g., 0912345678)");
+        phoneField.setPrefWidth(230);
         UiHelper.styleInput(phoneField);
 
         UiHelper.stylePrimaryButton(registerBtn);
@@ -348,6 +350,9 @@ public class StudentPortalController {
         HBox regRow = new HBox(12, ticketSelectBox, phoneField, registerBtn);
         regRow.setAlignment(Pos.CENTER_LEFT);
 
+        Label regBanner = UiHelper.createFeedbackBanner();
+        regBanner.setId("regFeedbackBanner");
+
         card.getChildren().addAll(
                 UiHelper.sectionHeading("Event Details & Registration"),
                 detailTitle,
@@ -355,8 +360,10 @@ public class StudentPortalController {
                 detailDescription,
                 UiHelper.separator(),
                 ticketTable,
+                regBanner,
                 regRow
         );
+        card.setUserData(regBanner);
         return card;
     }
 
@@ -446,7 +453,8 @@ public class StudentPortalController {
                 loadEventDetails(null);
             }
         } catch (SQLException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Events", "Unable to load events: " + ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Events",
+                    ErrorHandler.toUserMessage(ex, "Loading published events"));
         }
     }
 
@@ -480,11 +488,26 @@ public class StudentPortalController {
                 ticketSelectBox.setValue(tickets.get(0));
             }
         } catch (SQLException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Events", "Unable to load tickets: " + ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Events",
+                    ErrorHandler.toUserMessage(ex, "Loading ticket types"));
         }
     }
 
+    private Label getRegFeedbackBanner() {
+        if (eventsTable.getParent() != null && eventsTable.getParent().getParent() instanceof VBox page) {
+            for (javafx.scene.Node n : page.getChildren()) {
+                if (n instanceof VBox c && c.getUserData() instanceof Label banner) {
+                    return banner;
+                }
+            }
+        }
+        return null;
+    }
+
     private void registerForSelectedEvent() {
+        Label banner = getRegFeedbackBanner();
+        UiHelper.clearBanner(banner);
+
         if (student == null) {
             UiHelper.showAlert(Alert.AlertType.INFORMATION, "Sign In Required",
                     "Please sign in or create a student account to register for events.");
@@ -495,32 +518,42 @@ public class StudentPortalController {
         }
         Event selectedEvent = eventsTable.getSelectionModel().getSelectedItem();
         if (selectedEvent == null) {
-            UiHelper.showAlert(Alert.AlertType.WARNING, "Registration", "Select a published event first.");
+            String msg = "Select a published event first.";
+            UiHelper.showErrorBanner(banner, msg);
+            UiHelper.showAlert(Alert.AlertType.WARNING, "Registration", msg);
             return;
         }
         TicketType selectedTicket = ticketSelectBox.getValue();
         if (selectedTicket == null) {
-            UiHelper.showAlert(Alert.AlertType.WARNING, "Registration",
-                    "No ticket type selected. This event must have at least one ticket type configured.");
+            String msg = "Select a ticket type. Events must have at least one valid ticket type.";
+            UiHelper.showErrorBanner(banner, msg);
+            UiHelper.showAlert(Alert.AlertType.WARNING, "Registration", msg);
             return;
         }
         try {
+            String normalizedPhone = ValidationUtil.validateAndNormalizePhone(
+                    phoneField.getText(), "Phone number", false);
             Registration reg = registrationManager.registerStudent(
                     student,
                     selectedEvent.getEventId(),
                     selectedTicket.getTicketTypeId(),
-                    phoneField.getText()
+                    normalizedPhone
             );
             String note = reg.getRegistrationStatus().name().equals("WAITLISTED")
-                    ? "The event/ticket is currently full, so you have been placed on the waiting list."
-                    : "Your spot is confirmed!";
+                    ? "The selected ticket/event is full, so you have been placed on the waiting list."
+                    : "Registration confirmed!";
+            String successText = note + " Booking Reference: " + reg.getBookingReference()
+                    + " (" + reg.getRegistrationStatus() + ")";
+            UiHelper.showSuccessBanner(banner, successText);
             UiHelper.showAlert(Alert.AlertType.INFORMATION, "Registration " + reg.getRegistrationStatus(),
                     note + "\nBooking Reference: " + reg.getBookingReference()
                             + "\nStatus: " + reg.getRegistrationStatus());
             phoneField.clear();
             loadEventDetails(selectedEvent);
         } catch (IllegalArgumentException | IllegalStateException | SecurityException | SQLException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Registration Failed", ex.getMessage());
+            String msg = ErrorHandler.toUserMessage(ex, "Registration");
+            UiHelper.showErrorBanner(banner, msg);
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Registration Failed", msg);
         }
     }
 
@@ -532,7 +565,8 @@ public class StudentPortalController {
             historyTable.setItems(FXCollections.observableArrayList(
                     registrationManager.getRegistrationHistoryForUser(student.getUserId())));
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "My Registrations", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "My Registrations",
+                    ErrorHandler.toUserMessage(ex, "Loading registration history"));
         }
     }
 
@@ -557,7 +591,8 @@ public class StudentPortalController {
                     "Registration " + selected.bookingReference() + " has been cancelled.");
             refreshHistory();
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "My Registrations", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "My Registrations",
+                    ErrorHandler.toUserMessage(ex, "Cancelling registration"));
         }
     }
 }
