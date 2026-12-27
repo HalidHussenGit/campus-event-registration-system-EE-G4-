@@ -64,9 +64,9 @@ class WaitingListManagerTest {
     @Test
     void cancellingWaitlistedDoesNotPromoteAndCapacityIncreasePromotesAll() throws Exception {
         String suffix = String.valueOf(System.currentTimeMillis());
-        Student s1 = authService.registerUser("WL1", "wl1_" + suffix + "@sit.edu", "pass1234");
-        Student s2 = authService.registerUser("WL2", "wl2_" + suffix + "@sit.edu", "pass1234");
-        Student s3 = authService.registerUser("WL3", "wl3_" + suffix + "@sit.edu", "pass1234");
+        Student s1 = authService.registerUser("Abebe", "Bikila", "wl1_" + suffix + "@sit.edu", "pass1234");
+        Student s2 = authService.registerUser("Birtukan", "Tadesse", "wl2_" + suffix + "@sit.edu", "pass1234");
+        Student s3 = authService.registerUser("Chala", "Bekele", "wl3_" + suffix + "@sit.edu", "pass1234");
         userIds.addAll(List.of(s1.getUserId(), s2.getUserId(), s3.getUserId()));
 
         Person organizer = userDAO.findById(2L);
