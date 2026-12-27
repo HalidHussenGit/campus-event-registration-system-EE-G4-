@@ -6,6 +6,7 @@ import com.sit.campusevents.models.Person;
 import com.sit.campusevents.models.Student;
 import com.sit.campusevents.models.UserRole;
 import com.sit.campusevents.utils.PasswordUtil;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -14,38 +15,53 @@ public class AuthService {
 
     private final UserDAO userDAO = new UserDAO();
 
-    // Register a new ordinary user
+    // Register a new ordinary user with explicit first and last name
+    public Student registerUser(
+            String firstName,
+            String lastName,
+            String email,
+            String password
+    ) throws SQLException {
+        String cleanFirst = ValidationUtil.validatePersonName(firstName, "First name");
+        String cleanLast = ValidationUtil.validatePersonName(lastName, "Last name");
+        String cleanEmail = ValidationUtil.validateEmail(email, "Email address", true);
+        ValidationUtil.validatePassword(password, true);
+
+        if (userDAO.emailExists(cleanEmail)) {
+            throw new IllegalArgumentException(
+                    "An account with this email already exists."
+            );
+        }
+
+        char[] passwordCharacters = password.toCharArray();
+        String passwordHash;
+        try {
+            passwordHash = PasswordUtil.hashPassword(passwordCharacters);
+        } finally {
+            Arrays.fill(passwordCharacters, '\0');
+        }
+
+        Student student = new Student();
+        student.setNameParts(cleanFirst, cleanLast);
+        student.setEmail(cleanEmail);
+        student.setPasswordHash(passwordHash);
+        student.setRole(UserRole.USER);
+        student.setAccountStatus("ACTIVE");
+
+        userDAO.saveUser(student);
+        return student;
+    }
+
+    // Register a new ordinary user (full-name compatibility overload)
     public Student registerUser(
             String fullName,
             String email,
             String password
     ) throws SQLException {
 
-        if (fullName == null || fullName.trim().isEmpty()) {
-            throw new IllegalArgumentException("Full name is required.");
-        }
-        if (fullName.trim().length() > 100) {
-            throw new IllegalArgumentException("Full name cannot exceed 100 characters.");
-        }
-
-        if (email == null || !email.trim().matches(
-                "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
-            throw new IllegalArgumentException("Enter a valid email address.");
-        }
-        if (email.trim().length() > 150) {
-            throw new IllegalArgumentException("Email address cannot exceed 150 characters.");
-        }
-
-        if (password == null || password.isBlank() || password.length() < 6) {
-            throw new IllegalArgumentException(
-                    "Password must contain at least 6 non-blank characters."
-            );
-        }
-        if (password.length() > 128) {
-            throw new IllegalArgumentException("Password cannot exceed 128 characters.");
-        }
-
-        String cleanEmail = email.trim().toLowerCase();
+        String cleanName = ValidationUtil.validatePersonName(fullName, "Full name");
+        String cleanEmail = ValidationUtil.validateEmail(email, "Email address", true);
+        ValidationUtil.validatePassword(password, true);
 
         if (userDAO.emailExists(cleanEmail)) {
             throw new IllegalArgumentException(
@@ -65,7 +81,13 @@ public class AuthService {
 
         Student student = new Student();
 
-        student.setFullName(fullName.trim());
+        int spaceIdx = cleanName.indexOf(' ');
+        if (spaceIdx > 0) {
+            student.setNameParts(cleanName.substring(0, spaceIdx), cleanName.substring(spaceIdx + 1).trim());
+        } else {
+            student.setNameParts(cleanName, null);
+        }
+        student.setFullName(cleanName);
         student.setEmail(cleanEmail);
         student.setPasswordHash(passwordHash);
         student.setRole(UserRole.USER);
@@ -82,31 +104,9 @@ public Organizer createAdmin(
         String password
 ) throws SQLException {
 
-    if (fullName == null || fullName.trim().isEmpty()) {
-        throw new IllegalArgumentException("Full name is required.");
-    }
-    if (fullName.trim().length() > 100) {
-        throw new IllegalArgumentException("Full name cannot exceed 100 characters.");
-    }
-
-    if (email == null || !email.trim().matches(
-            "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
-        throw new IllegalArgumentException("Enter a valid email address.");
-    }
-    if (email.trim().length() > 150) {
-        throw new IllegalArgumentException("Email address cannot exceed 150 characters.");
-    }
-
-    if (password == null || password.isBlank() || password.length() < 6) {
-        throw new IllegalArgumentException(
-                "Password must contain at least 6 non-blank characters."
-        );
-    }
-    if (password.length() > 128) {
-        throw new IllegalArgumentException("Password cannot exceed 128 characters.");
-    }
-
-    String cleanEmail = email.trim().toLowerCase();
+    String cleanName = ValidationUtil.validatePersonName(fullName, "Full name");
+    String cleanEmail = ValidationUtil.validateEmail(email, "Email address", true);
+    ValidationUtil.validatePassword(password, true);
 
     if (userDAO.emailExists(cleanEmail)) {
         throw new IllegalArgumentException(
@@ -126,7 +126,13 @@ public Organizer createAdmin(
 
     Organizer admin = new Organizer();
 
-    admin.setFullName(fullName.trim());
+    int spaceIdx = cleanName.indexOf(' ');
+    if (spaceIdx > 0) {
+        admin.setNameParts(cleanName.substring(0, spaceIdx), cleanName.substring(spaceIdx + 1).trim());
+    } else {
+        admin.setNameParts(cleanName, null);
+    }
+    admin.setFullName(cleanName);
     admin.setEmail(cleanEmail);
     admin.setPasswordHash(passwordHash);
 

@@ -2,6 +2,7 @@ package com.sit.campusevents.services;
 
 import com.sit.campusevents.dao.UserDAO;
 import com.sit.campusevents.models.Person;
+import com.sit.campusevents.utils.ValidationUtil;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -29,22 +30,25 @@ public class UserManager {
         return userDAO.listAllUsers();
     }
 
+    public boolean updateProfile(long userId, String firstName, String lastName, String department)
+            throws SQLException {
+        Person current = SessionManager.requireLoggedIn();
+        if (current.getUserId() != userId && !SessionManager.isAdmin()) {
+            throw new SecurityException("Access denied: you can only update your own profile.");
+        }
+        String cleanFirst = ValidationUtil.validatePersonName(firstName, "First name");
+        String cleanLast = ValidationUtil.validatePersonName(lastName, "Last name");
+        String cleanDept = ValidationUtil.trimMax(department, 100, "Department");
+        return userDAO.updateProfile(userId, cleanFirst, cleanLast, cleanDept);
+    }
+
     public boolean updateProfile(long userId, String fullName, String department) throws SQLException {
         Person current = SessionManager.requireLoggedIn();
         if (current.getUserId() != userId && !SessionManager.isAdmin()) {
             throw new SecurityException("Access denied: you can only update your own profile.");
         }
-        if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("Full name is required.");
-        }
-        String cleanName = fullName.trim();
-        if (cleanName.length() > 100) {
-            throw new IllegalArgumentException("Full name cannot exceed 100 characters.");
-        }
-        String cleanDept = (department == null || department.isBlank()) ? null : department.trim();
-        if (cleanDept != null && cleanDept.length() > 100) {
-            throw new IllegalArgumentException("Department cannot exceed 100 characters.");
-        }
+        String cleanName = ValidationUtil.validatePersonName(fullName, "Full name");
+        String cleanDept = ValidationUtil.trimMax(department, 100, "Department");
         return userDAO.updateProfile(userId, cleanName, cleanDept);
     }
 
