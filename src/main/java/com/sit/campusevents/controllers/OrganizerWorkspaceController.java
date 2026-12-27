@@ -23,7 +23,9 @@ import com.sit.campusevents.services.RegistrationManager;
 import com.sit.campusevents.services.ReportManager;
 import com.sit.campusevents.services.TicketTypeManager;
 import com.sit.campusevents.services.WaitingListManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
+import com.sit.campusevents.utils.ValidationUtil;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -219,25 +221,33 @@ public class OrganizerWorkspaceController {
         UiHelper.styleSecondaryButton(saveBtn);
         saveBtn.setOnAction(e -> {
             try {
-                currentEvent.setTitle(titleField.getText());
-                currentEvent.setCategory(categoryBox.getValue());
-                currentEvent.setDescription(descArea.getText());
-                currentEvent.setCapacity(Integer.parseInt(capField.getText().trim()));
-                currentEvent.setStartDateTime(LocalDateTime.of(startDate.getValue(), LocalTime.parse(startTime.getText().trim())));
-                currentEvent.setEndDateTime(LocalDateTime.of(endDate.getValue(), LocalTime.parse(endTime.getText().trim())));
-                currentEvent.setRegistrationDeadline(LocalDateTime.of(deadDate.getValue(), LocalTime.parse(deadTime.getText().trim())));
+                if (startDate.getValue() == null || endDate.getValue() == null || deadDate.getValue() == null) {
+                    throw new IllegalArgumentException("Start, end, and registration deadline dates are required.");
+                }
+                String title = ValidationUtil.requireText(titleField.getText(), "Event title", 150);
+                String cat = ValidationUtil.requireText(categoryBox.getValue(), "Category", 80);
+                String desc = ValidationUtil.trimMax(descArea.getText(), 5000, "Description");
+                int cap = ValidationUtil.parsePositiveInt(capField.getText(), "Capacity", 100000);
+                LocalDateTime s = LocalDateTime.of(startDate.getValue(), ValidationUtil.parseTime(startTime.getText(), "Start time"));
+                LocalDateTime en = LocalDateTime.of(endDate.getValue(), ValidationUtil.parseTime(endTime.getText(), "End time"));
+                LocalDateTime dl = LocalDateTime.of(deadDate.getValue(), ValidationUtil.parseTime(deadTime.getText(), "Deadline time"));
                 List<Long> selectedLocIds = locList.getSelectionModel().getSelectedItems().stream()
                         .map(CampusLocation::getLocationId).toList();
+
+                currentEvent.setTitle(title);
+                currentEvent.setCategory(cat);
+                currentEvent.setDescription(desc);
+                currentEvent.setCapacity(cap);
+                currentEvent.setStartDateTime(s);
+                currentEvent.setEndDateTime(en);
+                currentEvent.setRegistrationDeadline(dl);
                 currentEvent.setLocationIds(selectedLocIds);
                 eventManager.updateEvent(currentEvent);
-                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Event Updated", "Event details saved.");
+                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Event Updated", "Event saved successfully.");
                 loadEventAndShowDetails();
-            } catch (NumberFormatException ex) {
-                UiHelper.showAlert(Alert.AlertType.WARNING, "Validation", "Capacity must be a valid integer.");
-            } catch (DateTimeParseException ex) {
-                UiHelper.showAlert(Alert.AlertType.WARNING, "Validation", "Use HH:mm time format.");
             } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-                UiHelper.showAlert(Alert.AlertType.ERROR, "Save Failed", ex.getMessage());
+                UiHelper.showAlert(Alert.AlertType.ERROR, "Save Failed",
+                        ErrorHandler.toUserMessage(ex, "Saving event"));
             }
         });
 
@@ -340,18 +350,21 @@ public class OrganizerWorkspaceController {
         UiHelper.stylePrimaryButton(addBtn);
         addBtn.setOnAction(e -> {
             try {
-                TicketType t = new TicketType(eventId, nameField.getText(), descField.getText(),
-                        new BigDecimal(priceField.getText().trim()), Integer.parseInt(capField.getText().trim()));
+                String tName = ValidationUtil.requireText(nameField.getText(), "Ticket name", 50);
+                String tDesc = ValidationUtil.trimMax(descField.getText(), 255, "Ticket description");
+                BigDecimal tPrice = ValidationUtil.parseNonNegativeMoney(priceField.getText(), "Ticket price");
+                int tCap = ValidationUtil.parsePositiveInt(capField.getText(), "Ticket capacity", 100000);
+                TicketType t = new TicketType(eventId, tName, tDesc, tPrice, tCap);
                 ticketTypeManager.createTicketType(t);
                 nameField.clear();
                 descField.clear();
                 priceField.clear();
                 capField.clear();
                 reload.run();
-            } catch (NumberFormatException ex) {
-                UiHelper.showAlert(Alert.AlertType.WARNING, "Tickets", "Enter valid numeric price and capacity.");
+                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Tickets", "Ticket type added.");
             } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-                UiHelper.showAlert(Alert.AlertType.ERROR, "Tickets", ex.getMessage());
+                UiHelper.showAlert(Alert.AlertType.ERROR, "Tickets",
+                        ErrorHandler.toUserMessage(ex, "Adding ticket type"));
             }
         });
 
@@ -467,17 +480,26 @@ public class OrganizerWorkspaceController {
         TableView<Guest> table = new TableView<>();
         TableColumn<Guest, String> nCol = new TableColumn<>("Name");
         nCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getFullName()));
-        nCol.setPrefWidth(160);
+        nCol.setPrefWidth(140);
+        TableColumn<Guest, String> posCol = new TableColumn<>("Position");
+        posCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getPosition() != null && !c.getValue().getPosition().isBlank()
+                        ? c.getValue().getPosition() : "-"));
+        posCol.setPrefWidth(120);
+        TableColumn<Guest, String> tickCol = new TableColumn<>("Ticket Pass");
+        tickCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getTicketTypeName() != null ? c.getValue().getTicketTypeName() : "None"));
+        tickCol.setPrefWidth(115);
         TableColumn<Guest, String> tCol = new TableColumn<>("Type");
         tCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getGuestType().name()));
-        tCol.setPrefWidth(95);
+        tCol.setPrefWidth(85);
         TableColumn<Guest, String> iCol = new TableColumn<>("Invitation");
         iCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getInvitationStatus().name()));
-        iCol.setPrefWidth(100);
+        iCol.setPrefWidth(95);
         TableColumn<Guest, String> aCol = new TableColumn<>("Attendance");
         aCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getAttendanceStatus().name()));
-        aCol.setPrefWidth(100);
-        table.getColumns().addAll(List.of(nCol, tCol, iCol, aCol));
+        aCol.setPrefWidth(95);
+        table.getColumns().addAll(List.of(nCol, posCol, tickCol, tCol, iCol, aCol));
         table.setPrefHeight(220);
 
         Runnable reload = () -> {
@@ -485,7 +507,7 @@ public class OrganizerWorkspaceController {
                 table.setItems(FXCollections.observableArrayList(
                         guestManager.searchGuests(eventId, null)));
             } catch (SQLException | SecurityException ex) {
-                UiHelper.showAlert(Alert.AlertType.ERROR, "Guests", ex.getMessage());
+                UiHelper.showAlert(Alert.AlertType.ERROR, "Guests", ErrorHandler.toUserMessage(ex, "Loading guests"));
             }
         };
         reload.run();
@@ -499,21 +521,52 @@ public class OrganizerWorkspaceController {
         TextField orgF = new TextField();
         orgF.setPromptText("Organization");
         UiHelper.styleInput(orgF);
+        ComboBox<String> posB = new ComboBox<>(FXCollections.observableArrayList(
+                "Guest Speaker", "Professor", "Researcher", "Software Engineer",
+                "Entrepreneur", "Investor", "Judge", "Mentor", "VIP Guest", "Industry Representative"));
+        posB.setEditable(true);
+        posB.setPromptText("Position");
+        UiHelper.styleInput(posB);
         ComboBox<GuestType> typeB = new ComboBox<>(FXCollections.observableArrayList(GuestType.values()));
         typeB.setValue(GuestType.OTHER);
         UiHelper.styleInput(typeB);
+
+        ComboBox<TicketType> ticketB = new ComboBox<>();
+        ticketB.setPromptText("Ticket pass (optional)");
+        UiHelper.styleInput(ticketB);
+        try {
+            List<TicketType> evTickets = new ArrayList<>();
+            evTickets.add(null);
+            evTickets.addAll(ticketTypeManager.getTicketTypesForEvent(eventId));
+            ticketB.setItems(FXCollections.observableArrayList(evTickets));
+        } catch (SQLException ex) {
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Tickets", ErrorHandler.toUserMessage(ex, "Loading tickets"));
+        }
 
         Button addBtn = new Button("Invite Guest");
         UiHelper.stylePrimaryButton(addBtn);
         addBtn.setOnAction(e -> {
             try {
-                guestManager.addGuest(eventId, nameF.getText(), emailF.getText(), null, orgF.getText(), typeB.getValue());
+                String gName = ValidationUtil.validateGuestName(nameF.getText(), "Guest full name");
+                String gEmail = ValidationUtil.validateEmail(emailF.getText(), "Guest email", false);
+                String gOrg = ValidationUtil.trimMax(orgF.getText(), 150, "Organization");
+                String rawPos = posB.getEditor().getText() != null && !posB.getEditor().getText().isBlank()
+                        ? posB.getEditor().getText() : posB.getValue();
+                String gPos = ValidationUtil.trimMax(rawPos, 100, "Guest position");
+                TicketType selTicket = ticketB.getValue();
+                Long ticketId = selTicket == null ? null : selTicket.getTicketTypeId();
+                guestManager.addGuest(eventId, gName, gEmail, null, gOrg, gPos, typeB.getValue(), ticketId);
                 nameF.clear();
                 emailF.clear();
                 orgF.clear();
+                posB.setValue(null);
+                posB.getEditor().clear();
+                ticketB.setValue(null);
                 reload.run();
+                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Guests", "Guest added successfully.");
             } catch (SQLException | IllegalArgumentException | SecurityException ex) {
-                UiHelper.showAlert(Alert.AlertType.ERROR, "Guests", ex.getMessage());
+                UiHelper.showAlert(Alert.AlertType.ERROR, "Guests",
+                        ErrorHandler.toUserMessage(ex, "Adding guest"));
             }
         });
 
@@ -526,7 +579,8 @@ public class OrganizerWorkspaceController {
                     guestManager.updateInvitationStatus(sel.getGuestId(), InvitationStatus.CONFIRMED);
                     reload.run();
                 } catch (Exception ex) {
-                    UiHelper.showAlert(Alert.AlertType.ERROR, "Guests", ex.getMessage());
+                    UiHelper.showAlert(Alert.AlertType.ERROR, "Guests",
+                            ErrorHandler.toUserMessage(ex, "Updating guest invitation"));
                 }
             }
         });
@@ -540,12 +594,13 @@ public class OrganizerWorkspaceController {
                     guestManager.markGuestAttendance(sel.getGuestId(), GuestAttendanceStatus.PRESENT);
                     reload.run();
                 } catch (Exception ex) {
-                    UiHelper.showAlert(Alert.AlertType.ERROR, "Guests", ex.getMessage());
+                    UiHelper.showAlert(Alert.AlertType.ERROR, "Guests",
+                            ErrorHandler.toUserMessage(ex, "Marking guest attendance"));
                 }
             }
         });
 
-        HBox form = new HBox(10, nameF, emailF, orgF, typeB, addBtn);
+        HBox form = new HBox(10, nameF, posB, emailF, orgF, typeB, ticketB, addBtn);
         card.getChildren().addAll(UiHelper.sectionHeading("Event Special Guests"), table, form, new HBox(10, confBtn, presBtn));
         bodyContainer.getChildren().setAll(card);
     }

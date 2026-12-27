@@ -5,9 +5,13 @@ import com.sit.campusevents.models.Guest;
 import com.sit.campusevents.models.Guest.GuestAttendanceStatus;
 import com.sit.campusevents.models.Guest.GuestType;
 import com.sit.campusevents.models.Guest.InvitationStatus;
+import com.sit.campusevents.models.TicketType;
 import com.sit.campusevents.services.EventManager;
 import com.sit.campusevents.services.GuestManager;
+import com.sit.campusevents.services.TicketTypeManager;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
+import com.sit.campusevents.utils.ValidationUtil;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -34,6 +38,7 @@ public class GuestController {
     private final long organizerId;
     private final GuestManager guestManager = new GuestManager();
     private final EventManager eventManager = new EventManager();
+    private final TicketTypeManager ticketTypeManager = new TicketTypeManager();
 
     private final ScrollPane root = new ScrollPane();
     private final ComboBox<EventOption> filterEventBox = new ComboBox<>();
@@ -41,19 +46,30 @@ public class GuestController {
     private final ComboBox<String> filterInvitationBox = new ComboBox<>();
     private final TextField searchField = new TextField();
     private final TableView<Guest> guestTable = new TableView<>();
+    private final Label guestDetailLabel = new Label("Select a guest row to inspect position and ticket details.");
 
     private final ComboBox<EventOption> formEventBox = new ComboBox<>();
+    private final ComboBox<TicketOption> ticketBox = new ComboBox<>();
     private final TextField nameField = new TextField();
     private final TextField emailField = new TextField();
     private final TextField phoneField = new TextField();
     private final TextField orgField = new TextField();
+    private final ComboBox<String> positionBox = new ComboBox<>();
     private final ComboBox<GuestType> typeBox = new ComboBox<>();
     private final Label formHeading = UiHelper.sectionHeading("Invite Special Guest");
+    private final Label formBanner = UiHelper.createFeedbackBanner();
     private final Button saveBtn = new Button("Add Guest");
 
     private Guest editingGuest;
 
     private record EventOption(Long eventId, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private record TicketOption(Long ticketTypeId, String label) {
         @Override
         public String toString() {
             return label;
@@ -69,7 +85,7 @@ public class GuestController {
 
         Label heading = new Label("Special Guests");
         heading.setStyle("-fx-font-size: 25px; -fx-font-weight: bold; -fx-text-fill: " + UiHelper.TEXT + ";");
-        Label subtitle = new Label("Manage speakers, VIPs, sponsors, officials, invitations, and guest attendance.");
+        Label subtitle = new Label("Manage speakers, VIPs, positions, event-specific ticket passes, invitations, and attendance.");
         subtitle.setStyle("-fx-font-size: 13px; -fx-text-fill: " + UiHelper.MUTED + ";");
 
         page.getChildren().addAll(
@@ -113,9 +129,9 @@ public class GuestController {
         UiHelper.styleInput(filterInvitationBox);
         filterInvitationBox.setOnAction(e -> refreshGuests());
 
-        searchField.setPromptText("Search by name, email, or organization...");
+        searchField.setPromptText("Search by name, email, position, or org...");
         UiHelper.styleInput(searchField);
-        searchField.setPrefWidth(210);
+        searchField.setPrefWidth(220);
 
         Button searchBtn = new Button("Search");
         UiHelper.styleSecondaryButton(searchBtn);
@@ -126,37 +142,54 @@ public class GuestController {
 
         TableColumn<Guest, String> eventCol = new TableColumn<>("Event");
         eventCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getEventTitle()));
-        eventCol.setPrefWidth(160);
+        eventCol.setPrefWidth(150);
 
         TableColumn<Guest, String> nameCol = new TableColumn<>("Guest Name");
         nameCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getFullName()));
-        nameCol.setPrefWidth(150);
+        nameCol.setPrefWidth(135);
+
+        TableColumn<Guest, String> posCol = new TableColumn<>("Position");
+        posCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getPosition() != null && !c.getValue().getPosition().isBlank()
+                        ? c.getValue().getPosition() : "-"));
+        posCol.setPrefWidth(120);
 
         TableColumn<Guest, String> typeCol = new TableColumn<>("Type");
         typeCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getGuestType().name()));
-        typeCol.setPrefWidth(95);
+        typeCol.setPrefWidth(80);
 
         TableColumn<Guest, String> orgCol = new TableColumn<>("Organization");
         orgCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getOrganization() != null ? c.getValue().getOrganization() : ""));
-        orgCol.setPrefWidth(140);
+        orgCol.setPrefWidth(125);
+
+        TableColumn<Guest, String> ticketCol = new TableColumn<>("Assigned Ticket");
+        ticketCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                c.getValue().getTicketTypeName() != null ? c.getValue().getTicketTypeName() : "None"));
+        ticketCol.setPrefWidth(120);
 
         TableColumn<Guest, String> emailCol = new TableColumn<>("Email");
         emailCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
                 c.getValue().getEmail() != null ? c.getValue().getEmail() : ""));
-        emailCol.setPrefWidth(160);
+        emailCol.setPrefWidth(140);
 
         TableColumn<Guest, String> invCol = new TableColumn<>("Invitation");
         invCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getInvitationStatus().name()));
-        invCol.setPrefWidth(100);
+        invCol.setPrefWidth(90);
 
         TableColumn<Guest, String> attCol = new TableColumn<>("Attendance");
         attCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getAttendanceStatus().name()));
-        attCol.setPrefWidth(105);
+        attCol.setPrefWidth(95);
 
-        guestTable.getColumns().addAll(List.of(eventCol, nameCol, typeCol, orgCol, emailCol, invCol, attCol));
-        guestTable.setPrefHeight(260);
+        guestTable.getColumns().addAll(List.of(
+                eventCol, nameCol, posCol, typeCol, orgCol, ticketCol, emailCol, invCol, attCol));
+        guestTable.setPrefHeight(250);
         guestTable.setPlaceholder(new Label("No guests found."));
+        guestTable.getSelectionModel().selectedItemProperty().addListener((obs, o, n) -> showGuestDetails(n));
+
+        guestDetailLabel.setWrapText(true);
+        guestDetailLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + UiHelper.MUTED
+                + "; -fx-background-color: #FAFAFA; -fx-border-color: " + UiHelper.BORDER + "; -fx-padding: 8 10;");
 
         Button editBtn = new Button("Edit Selected");
         UiHelper.styleSecondaryButton(editBtn);
@@ -185,7 +218,12 @@ public class GuestController {
         HBox actionBar = new HBox(10, editBtn, confirmBtn, declineBtn, presentBtn, absentBtn, removeBtn);
         actionBar.setAlignment(Pos.CENTER_LEFT);
 
-        card.getChildren().addAll(UiHelper.sectionHeading("Guest Directory"), filterBar, guestTable, actionBar);
+        card.getChildren().addAll(
+                UiHelper.sectionHeading("Guest Directory"),
+                filterBar,
+                guestTable,
+                guestDetailLabel,
+                actionBar);
         return card;
     }
 
@@ -195,38 +233,55 @@ public class GuestController {
 
         UiHelper.styleInput(formEventBox);
         formEventBox.setPromptText("Select event");
+        formEventBox.setOnAction(e -> loadTicketsForSelectedEvent(null));
 
-        nameField.setPromptText("Full name");
+        UiHelper.styleInput(ticketBox);
+        ticketBox.setPromptText("Event ticket type (optional)");
+
+        nameField.setPromptText("Full name (e.g., Dr. Leul Wondimu)");
         UiHelper.styleInput(nameField);
 
         emailField.setPromptText("Email address");
         UiHelper.styleInput(emailField);
 
-        phoneField.setPromptText("Phone number");
+        phoneField.setPromptText("Phone number (optional)");
         UiHelper.styleInput(phoneField);
 
         orgField.setPromptText("Organization / Institution");
         UiHelper.styleInput(orgField);
+
+        positionBox.setItems(FXCollections.observableArrayList(
+                "Guest Speaker", "Professor", "Researcher", "Software Engineer",
+                "Entrepreneur", "Investor", "Judge", "Mentor", "VIP Guest", "Industry Representative"));
+        positionBox.setEditable(true);
+        positionBox.setPromptText("Select or type position");
+        UiHelper.styleInput(positionBox);
 
         typeBox.setItems(FXCollections.observableArrayList(GuestType.values()));
         typeBox.setValue(GuestType.OTHER);
         UiHelper.styleInput(typeBox);
 
         HBox row1 = new HBox(15,
-                UiHelper.createField("Event", formEventBox),
-                UiHelper.createField("Full Name", nameField),
+                UiHelper.createField("Event *", formEventBox),
+                UiHelper.createField("Ticket Pass (Event-Specific)", ticketBox),
                 UiHelper.createField("Guest Type", typeBox));
         HBox.setHgrow(row1.getChildren().get(0), Priority.ALWAYS);
         HBox.setHgrow(row1.getChildren().get(1), Priority.ALWAYS);
         HBox.setHgrow(row1.getChildren().get(2), Priority.ALWAYS);
 
         HBox row2 = new HBox(15,
-                UiHelper.createField("Email", emailField),
-                UiHelper.createField("Phone", phoneField),
+                UiHelper.createField("Guest Name *", nameField),
+                UiHelper.createField("Position / Role", positionBox),
                 UiHelper.createField("Organization", orgField));
         HBox.setHgrow(row2.getChildren().get(0), Priority.ALWAYS);
         HBox.setHgrow(row2.getChildren().get(1), Priority.ALWAYS);
         HBox.setHgrow(row2.getChildren().get(2), Priority.ALWAYS);
+
+        HBox row3 = new HBox(15,
+                UiHelper.createField("Email", emailField),
+                UiHelper.createField("Phone", phoneField));
+        HBox.setHgrow(row3.getChildren().get(0), Priority.ALWAYS);
+        HBox.setHgrow(row3.getChildren().get(1), Priority.ALWAYS);
 
         UiHelper.stylePrimaryButton(saveBtn);
         saveBtn.setOnAction(e -> handleSave());
@@ -236,8 +291,24 @@ public class GuestController {
         resetBtn.setOnAction(e -> resetForm());
 
         HBox buttons = new HBox(12, saveBtn, resetBtn);
-        card.getChildren().addAll(formHeading, row1, row2, buttons);
+        card.getChildren().addAll(formHeading, formBanner, row1, row2, row3, buttons);
         return card;
+    }
+
+    private void showGuestDetails(Guest g) {
+        if (g == null) {
+            guestDetailLabel.setText("Select a guest row to inspect position and ticket details.");
+            return;
+        }
+        guestDetailLabel.setText(
+                "Guest #" + g.getGuestId() + ": " + g.getFullName()
+                        + " | Position: " + (g.getPosition() != null && !g.getPosition().isBlank() ? g.getPosition() : "Not set")
+                        + " | Organization: " + (g.getOrganization() != null ? g.getOrganization() : "-")
+                        + " | Event: " + g.getEventTitle()
+                        + " | Assigned Ticket: " + (g.getTicketTypeName() != null ? g.getTicketTypeName() : "None")
+                        + " | Contact: " + (g.getEmail() != null ? g.getEmail() : "-")
+                        + (g.getPhoneNumber() != null ? " / " + g.getPhoneNumber() : "")
+        );
     }
 
     private void loadEvents() {
@@ -258,9 +329,37 @@ public class GuestController {
             formEventBox.setItems(FXCollections.observableArrayList(formOpts));
             if (!formOpts.isEmpty()) {
                 formEventBox.setValue(formOpts.get(0));
+                loadTicketsForSelectedEvent(null);
             }
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+            UiHelper.showErrorBanner(formBanner, ErrorHandler.toUserMessage(ex, "Loading events"));
+        }
+    }
+
+    private void loadTicketsForSelectedEvent(Long preferredTicketTypeId) {
+        List<TicketOption> opts = new ArrayList<>();
+        opts.add(new TicketOption(null, "(No Ticket Assigned)"));
+        EventOption selectedEv = formEventBox.getValue();
+        if (selectedEv != null && selectedEv.eventId() != null) {
+            try {
+                List<TicketType> eventTickets = ticketTypeManager.getTicketTypesForEvent(selectedEv.eventId());
+                for (TicketType tt : eventTickets) {
+                    opts.add(new TicketOption(tt.getTicketTypeId(),
+                            tt.getTicketName() + " (" + tt.getPrice().toPlainString() + " ETB)"));
+                }
+            } catch (SQLException ex) {
+                UiHelper.showErrorBanner(formBanner, ErrorHandler.toUserMessage(ex, "Loading event tickets"));
+            }
+        }
+        ticketBox.setItems(FXCollections.observableArrayList(opts));
+        if (preferredTicketTypeId != null) {
+            TicketOption matched = opts.stream()
+                    .filter(o -> o.ticketTypeId() != null && o.ticketTypeId().equals(preferredTicketTypeId))
+                    .findFirst()
+                    .orElse(opts.get(0));
+            ticketBox.setValue(matched);
+        } else {
+            ticketBox.setValue(opts.get(0));
         }
     }
 
@@ -277,7 +376,7 @@ public class GuestController {
             guestTable.setItems(FXCollections.observableArrayList(
                     guestManager.searchGuests(eventId, searchField.getText(), typeFilter, invFilter)));
         } catch (SQLException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+            UiHelper.showErrorBanner(formBanner, ErrorHandler.toUserMessage(ex, "Loading guests"));
         }
     }
 
@@ -293,10 +392,11 @@ public class GuestController {
         try {
             if (guestManager.deleteGuest(selected.getGuestId())) {
                 refreshGuests();
-                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Special Guests", "Guest removed.");
+                UiHelper.showSuccessBanner(formBanner, "Guest removed successfully.");
             }
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests",
+                    ErrorHandler.toUserMessage(ex, "Removing guest"));
         }
     }
 
@@ -306,6 +406,7 @@ public class GuestController {
             UiHelper.showAlert(Alert.AlertType.WARNING, "Special Guests", "Select a guest to edit.");
             return;
         }
+        UiHelper.clearBanner(formBanner);
         editingGuest = selected;
         formHeading.setText("Edit Guest #" + selected.getGuestId());
         saveBtn.setText("Save Changes");
@@ -313,11 +414,16 @@ public class GuestController {
         emailField.setText(selected.getEmail() != null ? selected.getEmail() : "");
         phoneField.setText(selected.getPhoneNumber() != null ? selected.getPhoneNumber() : "");
         orgField.setText(selected.getOrganization() != null ? selected.getOrganization() : "");
+        positionBox.setValue(selected.getPosition());
+        positionBox.getEditor().setText(selected.getPosition() != null ? selected.getPosition() : "");
         typeBox.setValue(selected.getGuestType());
         formEventBox.getItems().stream()
                 .filter(o -> o.eventId() != null && o.eventId() == selected.getEventId())
                 .findFirst()
-                .ifPresent(formEventBox::setValue);
+                .ifPresent(evOpt -> {
+                    formEventBox.setValue(evOpt);
+                    loadTicketsForSelectedEvent(selected.getTicketTypeId());
+                });
     }
 
     private void changeInvitation(InvitationStatus status) {
@@ -330,7 +436,8 @@ public class GuestController {
             guestManager.updateInvitationStatus(selected.getGuestId(), status);
             refreshGuests();
         } catch (SQLException | IllegalStateException | IllegalArgumentException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests",
+                    ErrorHandler.toUserMessage(ex, "Updating invitation"));
         }
     }
 
@@ -344,56 +451,81 @@ public class GuestController {
             guestManager.markGuestAttendance(selected.getGuestId(), status);
             refreshGuests();
         } catch (SQLException | IllegalStateException | IllegalArgumentException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests",
+                    ErrorHandler.toUserMessage(ex, "Updating guest attendance"));
         }
     }
 
     private void handleSave() {
+        UiHelper.clearBanner(formBanner);
         EventOption selectedEv = formEventBox.getValue();
         if (selectedEv == null || selectedEv.eventId() == null) {
-            UiHelper.showAlert(Alert.AlertType.WARNING, "Special Guests", "Please select an event.");
+            UiHelper.showErrorBanner(formBanner, "Please select an event.");
             return;
         }
         try {
+            String cleanName = ValidationUtil.validateGuestName(nameField.getText(), "Guest full name");
+            String cleanEmail = ValidationUtil.validateEmail(emailField.getText(), "Guest email", false);
+            String cleanPhone = ValidationUtil.validateAndNormalizePhone(phoneField.getText(), "Phone number", false);
+            String cleanOrg = ValidationUtil.trimMax(orgField.getText(), 150, "Organization");
+            String rawPos = positionBox.getEditor().getText() != null && !positionBox.getEditor().getText().isBlank()
+                    ? positionBox.getEditor().getText()
+                    : positionBox.getValue();
+            String cleanPos = ValidationUtil.trimMax(rawPos, 100, "Guest position");
+            TicketOption selectedTicket = ticketBox.getValue();
+            Long ticketId = selectedTicket == null ? null : selectedTicket.ticketTypeId();
+
             if (editingGuest == null) {
                 guestManager.addGuest(
                         selectedEv.eventId(),
-                        nameField.getText(),
-                        emailField.getText(),
-                        phoneField.getText(),
-                        orgField.getText(),
-                        typeBox.getValue()
+                        cleanName,
+                        cleanEmail,
+                        cleanPhone,
+                        cleanOrg,
+                        cleanPos,
+                        typeBox.getValue(),
+                        ticketId
                 );
-                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Special Guests", "Guest invited successfully.");
+                resetForm();
+                refreshGuests();
+                UiHelper.showSuccessBanner(formBanner, "Guest added successfully.");
+                UiHelper.showAlert(Alert.AlertType.INFORMATION, "Special Guests", "Guest added successfully.");
             } else {
                 guestManager.updateGuest(
                         editingGuest.getGuestId(),
                         selectedEv.eventId(),
-                        nameField.getText(),
-                        emailField.getText(),
-                        phoneField.getText(),
-                        orgField.getText(),
+                        cleanName,
+                        cleanEmail,
+                        cleanPhone,
+                        cleanOrg,
+                        cleanPos,
                         typeBox.getValue(),
+                        ticketId,
                         editingGuest.getInvitationStatus(),
                         editingGuest.getAttendanceStatus()
                 );
+                resetForm();
+                refreshGuests();
+                UiHelper.showSuccessBanner(formBanner, "Guest updated successfully.");
                 UiHelper.showAlert(Alert.AlertType.INFORMATION, "Special Guests", "Guest updated successfully.");
             }
-            resetForm();
-            refreshGuests();
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-            UiHelper.showAlert(Alert.AlertType.ERROR, "Special Guests", ex.getMessage());
+            UiHelper.showErrorBanner(formBanner, ErrorHandler.toUserMessage(ex, "Saving guest"));
         }
     }
 
     private void resetForm() {
         editingGuest = null;
+        UiHelper.clearBanner(formBanner);
         formHeading.setText("Invite Special Guest");
         saveBtn.setText("Add Guest");
         nameField.clear();
         emailField.clear();
         phoneField.clear();
         orgField.clear();
+        positionBox.setValue(null);
+        positionBox.getEditor().clear();
         typeBox.setValue(GuestType.OTHER);
+        loadTicketsForSelectedEvent(null);
     }
 }
