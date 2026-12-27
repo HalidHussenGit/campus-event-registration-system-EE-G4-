@@ -4,6 +4,7 @@ package com.sit.campusevents.controllers;
 import com.sit.campusevents.dao.DashboardDAO;
 import com.sit.campusevents.dao.DashboardDAO.DashboardEventRow;
 import com.sit.campusevents.utils.AppNavigator;
+import com.sit.campusevents.utils.ErrorHandler;
 import com.sit.campusevents.utils.UiHelper;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -119,6 +120,37 @@ public class DashboardController {
                 "Reports"
         };
 
+        java.util.function.Consumer<String> highlightNav = itemTitle -> {
+            for (javafx.scene.Node node : navigation.getChildren()) {
+                if (node instanceof Button navButton) {
+                    navButton.setStyle(itemTitle.equals(navButton.getText())
+                            ? activeButtonStyle()
+                            : inactiveButtonStyle());
+                }
+            }
+        };
+
+        java.util.function.BiConsumer<String, Long> navigateWithEvent = (target, eventId) -> {
+            switch (target) {
+                case "Registrations" -> {
+                    highlightNav.accept("Registrations");
+                    root.setCenter(new RegistrationController(organizerId, eventId).getView());
+                }
+                case "Attendance" -> {
+                    highlightNav.accept("Attendance");
+                    root.setCenter(new AttendanceController(organizerId, eventId).getView());
+                }
+                case "Reports" -> {
+                    highlightNav.accept("Reports");
+                    root.setCenter(new ReportsController(organizerId).getView());
+                }
+                default -> {
+                    highlightNav.accept("Events");
+                    root.setCenter(createEventsView(null));
+                }
+            }
+        };
+
         for (String item : menuItems) {
 
             Button button = createNavigationButton(item);
@@ -133,7 +165,7 @@ button.setOnAction(event -> {
     switch (item) {
         case "Dashboard" -> root.setCenter(createDashboardContent());
         case "Event Requests" -> root.setCenter(new AdminEventRequestsController().getView());
-        case "Events" -> root.setCenter(new EventController(organizerId).getView());
+        case "Events" -> root.setCenter(new EventController(organizerId, navigateWithEvent).getView());
         case "SIT Venues" -> root.setCenter(new VenueController().getView());
         case "Registrations" -> root.setCenter(new RegistrationController(organizerId).getView());
         case "Special Guests" -> root.setCenter(new GuestController(organizerId).getView());
@@ -142,14 +174,7 @@ button.setOnAction(event -> {
         default -> root.setCenter(createPlaceholder(item));
     }
 
-    for (javafx.scene.Node node : navigation.getChildren()) {
-
-        if (node instanceof Button navButton) {
-            navButton.setStyle(inactiveButtonStyle());
-        }
-    }
-
-    button.setStyle(activeButtonStyle());
+    highlightNav.accept(item);
 });
         }
 
@@ -419,7 +444,7 @@ button.setOnAction(event -> {
 
             eventsPanel.getChildren().add(error);
 
-            exception.printStackTrace();
+            ErrorHandler.log("Loading dashboard overview", exception);
         }
 
         content.getChildren().addAll(
@@ -429,6 +454,10 @@ button.setOnAction(event -> {
         );
 
         return content;
+    }
+
+    private Parent createEventsView(Long unused) {
+        return new EventController(organizerId).getView();
     }
 
     // STATISTIC CARDS
