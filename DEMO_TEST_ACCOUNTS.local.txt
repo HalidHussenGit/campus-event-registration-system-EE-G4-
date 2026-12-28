@@ -1,0 +1,31 @@
+# Campus Event Registration System (CERS) - Local Demo Accounts
+# DO NOT COMMIT OR STAGE IN GIT
+
+Super Admin (existing, unchanged): bijisterbosch@gmail.com | role=ADMIN
+
+ID	First Name	Last Name	Email	Password	Department	Role
+U01	Amanuel	Bekele	amanuel.bekele@example.com	123456	Electrical Engineering	USER
+U02	Selamawit	Tadesse	selamawit.tadesse@example.com	123456	Computer Science	USER
+U03	Nahom	Girma	nahom.girma@example.com	123456	Electrical Engineering	USER
+U04	Rahel	Tesfaye	rahel.tesfaye@example.com	123456	Computer Science	USER
+U05	Yonas	Alemu	yonas.alemu@example.com	123456	Mechanical Engineering	USER
+U06	Hana	Mekonnen	hana.mekonnen@example.com	123456	Electrical Engineering	USER
+U07	Abel	Getachew	abel.getachew@example.com	123456	Computer Science	USER
+U08	Meron	Kebede	meron.kebede@example.com	123456	Business and Management	USER
+U09	Samuel	Worku	samuel.worku@example.com	123456	Electrical Engineering	USER
+U10	Bethlehem	Assefa	bethlehem.assefa@example.com	123456	Computer Science	USER
+U11	Natnael	Hailu	natnael.hailu@example.com	123456	Mechanical Engineering	USER
+U12	Eden	Fikru	eden.fikru@example.com	123456	Electrical Engineering	USER
+U13	Kalkidan	Demissie	kalkidan.demissie@example.com	123456	Computer Science	USER
+U14	Mihret	Abebe	mihret.abebe@example.com	123456	Electrical Engineering	USER
+U15	Fikru	Mulugeta	fikru.mulugeta@example.com	123456	Civil Engineering	USER
+U16	Liya	Solomon	liya.solomon@example.com	123456	Computer Science	USER
+U17	Henok	Dawit	henok.dawit@example.com	123456	Electrical Engineering	USER
+U18	Tigist	Wondimu	tigist.wondimu@example.com	123456	Civil Engineering	USER
+U19	Robel	Asrat	robel.asrat@example.com	123456	Mechanical Engineering	USER
+U20	Saron	Kassa	saron.kassa@example.com	123456	Computer Science	USER
+U21	Meklit	Teshome	meklit.teshome@example.com	123456	Electrical Engineering	USER
+U22	Yonatan	Kassahun	yonatan.kassahun@example.com	123456	Information Technology	USER
+U23	Martha	Endale	martha.endale@example.com	123456	Business and Management	USER
+U24	Bereket	Mamo	bereket.mamo@example.com	123456	Electrical Engineering	USER
+U25	Elsa	Gemechu	elsa.gemechu@example.com	123456	Computer Science	USER
