@@ -226,15 +226,15 @@ public class StudentPortalController {
         page.setPadding(new Insets(30));
         page.setStyle("-fx-background-color: " + UiHelper.BACKGROUND + ";");
 
-        Label heading = new Label("Published Campus Events");
+        Label heading = new Label("Announced Campus Events");
         heading.setStyle("-fx-font-size: 25px; -fx-font-weight: bold; -fx-text-fill: " + UiHelper.TEXT + ";");
-        Label subtitle = new Label("Browse published SIT events, check ticket availability, and register.");
+        Label subtitle = new Label("Browse announced SIT events, check ticket availability, and register.");
         subtitle.setStyle("-fx-font-size: 13px; -fx-text-fill: " + UiHelper.MUTED + ";");
 
         VBox listCard = UiHelper.createCard();
         listCard.setPadding(new Insets(20));
 
-        searchField.setPromptText("Search published events by title...");
+        searchField.setPromptText("Search announced events by title...");
         searchField.setPrefWidth(280);
         UiHelper.styleInput(searchField);
 
@@ -282,7 +282,7 @@ public class StudentPortalController {
 
         eventsTable.getColumns().addAll(List.of(titleCol, catCol, venueCol, dateCol, deadCol, capCol));
         eventsTable.setPrefHeight(230);
-        eventsTable.setPlaceholder(new Label("No published events available right now."));
+        eventsTable.setPlaceholder(new Label("No announced events available right now."));
         eventsTable.getSelectionModel().selectedItemProperty().addListener((obs, oldEv, newEv) -> loadEventDetails(newEv));
 
         listCard.getChildren().addAll(filters, eventsTable);
@@ -454,7 +454,7 @@ public class StudentPortalController {
             }
         } catch (SQLException ex) {
             UiHelper.showAlert(Alert.AlertType.ERROR, "SIT Events",
-                    ErrorHandler.toUserMessage(ex, "Loading published events"));
+                    ErrorHandler.toUserMessage(ex, "Loading announced events"));
         }
     }
 
@@ -518,7 +518,7 @@ public class StudentPortalController {
         }
         Event selectedEvent = eventsTable.getSelectionModel().getSelectedItem();
         if (selectedEvent == null) {
-            String msg = "Select a published event first.";
+            String msg = "Select an announced event first.";
             UiHelper.showErrorBanner(banner, msg);
             UiHelper.showAlert(Alert.AlertType.WARNING, "Registration", msg);
             return;

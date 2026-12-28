@@ -66,7 +66,7 @@ public class LocationManager {
         validateLocationInputs(locationId, parentLocationId, name, type, description, active);
         if (!active && existing.isActive() && locationDAO.hasUpcomingPublishedEvents(locationId)) {
             throw new IllegalStateException(
-                    "Cannot deactivate a campus location assigned to an upcoming published event."
+                    "Cannot deactivate a campus location assigned to an upcoming announced event."
             );
         }
 
@@ -93,7 +93,7 @@ public class LocationManager {
         }
         if (!active && locationDAO.hasUpcomingPublishedEvents(locationId)) {
             throw new IllegalStateException(
-                    "Cannot deactivate a campus location assigned to an upcoming published event."
+                    "Cannot deactivate a campus location assigned to an upcoming announced event."
             );
         }
         return locationDAO.setLocationActive(locationId, active);

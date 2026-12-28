@@ -123,7 +123,7 @@ public class OrganizerWorkspaceController {
     }
 
     private HBox buildSectionTabs() {
-        Button detailsTab = new Button("Details & Publish");
+        Button detailsTab = new Button("Details & Announce");
         Button ticketsTab = new Button("Tickets");
         Button regTab = new Button("Registrations");
         Button guestTab = new Button("Guests");
@@ -161,7 +161,7 @@ public class OrganizerWorkspaceController {
                 return;
             }
             titleLabel.setText(currentEvent.getTitle() + " (#" + currentEvent.getEventId() + ")");
-            statusLabel.setText("Status: " + currentEvent.getEventStatus()
+            statusLabel.setText("Status: " + UiHelper.formatEventStatus(currentEvent.getEventStatus())
                     + " | Venue: " + (currentEvent.getVenueSummary() != null ? currentEvent.getVenueSummary() : "-"));
             showDetailsSection();
         } catch (SQLException | SecurityException ex) {
@@ -251,7 +251,7 @@ public class OrganizerWorkspaceController {
             }
         });
 
-        Button publishBtn = new Button("Publish Event");
+        Button publishBtn = new Button("Announce Event");
         UiHelper.stylePrimaryButton(publishBtn);
         publishBtn.setOnAction(e -> changeStatus(EventStatus.PUBLISHED));
 
@@ -282,7 +282,7 @@ public class OrganizerWorkspaceController {
         HBox actions = new HBox(10, saveBtn, publishBtn, completeBtn, cancelBtn);
 
         card.getChildren().addAll(
-                UiHelper.sectionHeading("Event Details, Schedule & Publishing"),
+                UiHelper.sectionHeading("Event Details, Schedule & Announcement"),
                 row1,
                 UiHelper.createField("Description", descArea),
                 row2,
@@ -296,7 +296,10 @@ public class OrganizerWorkspaceController {
     private void changeStatus(EventStatus target) {
         try {
             eventManager.changeEventStatus(eventId, target);
-            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Status Updated", "Event is now " + target + ".");
+            String statusMsg = target == EventStatus.PUBLISHED
+                    ? "Event Announced Successfully."
+                    : "Event is now " + UiHelper.formatEventStatus(target) + ".";
+            UiHelper.showAlert(Alert.AlertType.INFORMATION, "Status Updated", statusMsg);
             loadEventAndShowDetails();
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             UiHelper.showAlert(Alert.AlertType.ERROR, "Status Update Failed", ex.getMessage());

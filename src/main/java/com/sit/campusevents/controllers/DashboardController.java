@@ -338,9 +338,9 @@ button.setOnAction(event -> {
                     ),
 
                     createStatCard(
-                            "Published / Upcoming",
+                            "Announced / Upcoming",
                             stats.publishedEvents() + " / " + stats.upcomingEvents(),
-                            "Published & upcoming"
+                            "Announced & upcoming"
                     ),
 
                     createStatCard(
@@ -373,7 +373,7 @@ button.setOnAction(event -> {
             if (overviewRows.isEmpty()) {
                 Label emptyMessage = new Label("No events have been created yet.");
                 emptyMessage.setStyle("-fx-text-fill: " + TEXT + "; -fx-font-size: 13px;");
-                Label hint = new Label("Use the Events section in the sidebar to create and publish campus events.");
+                Label hint = new Label("Use the Events section in the sidebar to create and announce campus events.");
                 hint.setStyle("-fx-text-fill: " + MUTED + "; -fx-font-size: 12px;");
                 eventsPanel.getChildren().addAll(emptyMessage, hint);
             } else {
@@ -390,7 +390,8 @@ button.setOnAction(event -> {
                 catCol.setPrefWidth(110);
 
                 TableColumn<DashboardEventRow, String> statusCol = new TableColumn<>("Status");
-                statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().status()));
+                statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                        UiHelper.formatEventStatus(c.getValue().status())));
                 statusCol.setPrefWidth(100);
 
                 TableColumn<DashboardEventRow, String> dateCol = new TableColumn<>("Start");

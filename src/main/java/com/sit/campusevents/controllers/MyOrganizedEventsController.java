@@ -104,7 +104,8 @@ public class MyOrganizedEventsController {
         venueCol.setPrefWidth(180);
 
         TableColumn<OrganizedEventSummary, String> pubCol = new TableColumn<>("Event Status");
-        pubCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().eventStatus().name()));
+        pubCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                UiHelper.formatEventStatus(c.getValue().eventStatus())));
         pubCol.setPrefWidth(100);
 
         TableColumn<OrganizedEventSummary, String> regCol = new TableColumn<>("Reg / Cap");

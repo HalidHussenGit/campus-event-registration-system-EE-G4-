@@ -122,7 +122,7 @@ public class RegistrationDAO {
                         eventCapacity = rs.getInt("capacity");
 
                         if (eventStatus != EventStatus.PUBLISHED) {
-                            throw new IllegalStateException("Registration is only allowed for published events.");
+                            throw new IllegalStateException("Registration is only allowed for announced events.");
                         }
                         LocalDateTime now = LocalDateTime.now();
                         if (now.isAfter(deadline)) {

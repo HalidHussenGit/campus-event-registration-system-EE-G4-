@@ -100,7 +100,7 @@ public class EventController {
     private final ListView<CampusLocation> locationList = new ListView<>();
 
     private final Button draftButton = new Button("Save as Draft");
-    private final Button publishButton = new Button("Publish Event");
+    private final Button publishButton = new Button("Announce Event");
     private final Button newEventButton = new Button("New Event Mode");
 
     // Ticket types management controls
@@ -170,7 +170,7 @@ public class EventController {
         heading.setStyle("-fx-font-size: 25px; -fx-font-weight: bold; -fx-text-fill: " + TEXT + ";");
 
         Label subtitle = new Label(
-                "Inspect event details, create, edit, publish, complete, or cancel events and manage ticket types at SIT."
+                "Inspect event details, create, edit, announce, complete, or cancel events and manage ticket types at SIT."
         );
         subtitle.setStyle("-fx-text-fill: #777777; -fx-font-size: 13px;");
 
@@ -189,8 +189,8 @@ public class EventController {
         searchEventsField.setOnAction(e -> refreshEventsTable());
 
         statusFilterBox.setItems(FXCollections.observableArrayList(
-                "ALL", "DRAFT", "PUBLISHED", "CANCELLED", "COMPLETED"));
-        statusFilterBox.setValue("ALL");
+                "All", "Draft", "Announced", "Cancelled", "Completed"));
+        statusFilterBox.setValue("All");
         statusFilterBox.setPrefWidth(135);
         styleInput(statusFilterBox);
         statusFilterBox.setOnAction(e -> refreshEventsTable());
@@ -207,7 +207,7 @@ public class EventController {
         styleSecondaryButton(editBtn);
         editBtn.setOnAction(e -> loadSelectedEventIntoForm());
 
-        Button publishSelBtn = new Button("Publish");
+        Button publishSelBtn = new Button("Announce");
         styleSecondaryButton(publishSelBtn);
         publishSelBtn.setOnAction(e -> changeSelectedEventStatus(EventStatus.PUBLISHED));
 
@@ -255,7 +255,8 @@ public class EventController {
         capCol.setPrefWidth(55);
 
         TableColumn<Event, String> statusCol = new TableColumn<>("Status");
-        statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().getEventStatus().name()));
+        statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                UiHelper.formatEventStatus(c.getValue().getEventStatus())));
         statusCol.setPrefWidth(95);
 
         eventsTable.getColumns().addAll(List.of(idCol, titleCol, catCol, venueCol, startCol, deadCol, capCol, statusCol));
@@ -341,7 +342,7 @@ public class EventController {
         VBox basicCard = detailCard("Basic Information");
         GridPane basicGrid = createInfoGrid();
         addInfoPair(basicGrid, 0, 0, "Event ID", String.valueOf(ev.getEventId()));
-        addInfoPair(basicGrid, 1, 0, "Status", ev.getEventStatus().name());
+        addInfoPair(basicGrid, 1, 0, "Status", UiHelper.formatEventStatus(ev.getEventStatus()));
         addInfoPair(basicGrid, 0, 1, "Category", ev.getCategory() != null ? ev.getCategory() : "Not specified");
         addInfoPair(basicGrid, 1, 1, "Created Date", ev.getCreatedAt() != null ? ev.getCreatedAt().format(DT_FMT) : "Unavailable");
         addInfoPair(basicGrid, 0, 2, "Last Updated", ev.getUpdatedAt() != null ? ev.getUpdatedAt().format(DT_FMT) : "Unavailable");
@@ -465,7 +466,7 @@ public class EventController {
             mainScrollPane.setVvalue(0.45);
         });
 
-        Button publishEvBtn = new Button("Publish Event");
+        Button publishEvBtn = new Button("Announce Event");
         styleSecondaryButton(publishEvBtn);
         publishEvBtn.setDisable(!canManage || ev.getEventStatus() != EventStatus.DRAFT);
         publishEvBtn.setOnAction(e -> {
@@ -473,7 +474,7 @@ public class EventController {
                 eventManager.changeEventStatus(ev.getEventId(), EventStatus.PUBLISHED);
                 openEventDetailsView(ev.getEventId());
             } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
-                UiHelper.showErrorBanner(detailsBanner, ErrorHandler.toUserMessage(ex, "Publishing event"));
+                UiHelper.showErrorBanner(detailsBanner, ErrorHandler.toUserMessage(ex, "Announcing event"));
             }
         });
 
@@ -812,7 +813,7 @@ public class EventController {
     private void refreshEventsTable() {
         try {
             String st = statusFilterBox.getValue();
-            EventStatus filter = (st == null || "ALL".equals(st)) ? null : EventStatus.valueOf(st);
+            EventStatus filter = UiHelper.parseEventStatusFilter(st);
             List<Event> events = eventManager.getOrganizerEvents(organizerId, searchEventsField.getText(), filter);
             eventsTable.setItems(FXCollections.observableArrayList(events));
         } catch (SQLException | SecurityException ex) {
@@ -833,9 +834,9 @@ public class EventController {
     private void loadEventIntoForm(Event selected) {
         UiHelper.clearBanner(eventFormBanner);
         editingEvent = selected;
-        formHeadingLabel.setText("Edit Event #" + selected.getEventId() + " (" + selected.getEventStatus() + ")");
+        formHeadingLabel.setText("Edit Event #" + selected.getEventId() + " (" + UiHelper.formatEventStatus(selected.getEventStatus()) + ")");
         draftButton.setText("Save Changes (Keep/Draft)");
-        publishButton.setText("Save & Publish");
+        publishButton.setText("Save & Announce");
 
         titleField.setText(selected.getTitle());
         categoryBox.setValue(selected.getCategory());
@@ -870,8 +871,10 @@ public class EventController {
         try {
             eventManager.changeEventStatus(selected.getEventId(), newStatus);
             refreshEventsTable();
-            UiHelper.showSuccessBanner(eventsBanner,
-                    "Event '" + selected.getTitle() + "' status updated to " + newStatus + ".");
+            String bannerMsg = newStatus == EventStatus.PUBLISHED
+                    ? "Event Announced Successfully: '" + selected.getTitle() + "'."
+                    : "Event '" + selected.getTitle() + "' status updated to " + UiHelper.formatEventStatus(newStatus) + ".";
+            UiHelper.showSuccessBanner(eventsBanner, bannerMsg);
         } catch (SQLException | IllegalArgumentException | IllegalStateException | SecurityException ex) {
             UiHelper.showErrorBanner(eventsBanner, ErrorHandler.toUserMessage(ex, "Updating event status"));
         }
@@ -1032,12 +1035,18 @@ public class EventController {
                 event.setEventStatus(status);
                 eventManager.createEvent(event);
 
+                long createdEventId = event.getEventId();
                 clearForm();
                 refreshEventsTable();
-                UiHelper.showSuccessBanner(eventFormBanner,
-                        "Event saved successfully (#" + event.getEventId() + ", status: " + status + ").");
-                showAlert(Alert.AlertType.INFORMATION,
-                        "Event saved successfully!\nEvent ID: " + event.getEventId() + "\nStatus: " + status);
+                String statusLabel = UiHelper.formatEventStatus(status);
+                String bannerMsg = status == EventStatus.PUBLISHED
+                        ? "Event Announced Successfully (#" + createdEventId + ")."
+                        : "Event saved successfully (#" + createdEventId + ", status: " + statusLabel + ").";
+                String alertMsg = status == EventStatus.PUBLISHED
+                        ? "Event Announced Successfully!\nEvent ID: " + createdEventId
+                        : "Event saved successfully!\nEvent ID: " + createdEventId + "\nStatus: " + statusLabel;
+                UiHelper.showSuccessBanner(eventFormBanner, bannerMsg);
+                showAlert(Alert.AlertType.INFORMATION, alertMsg);
             } else {
                 long updatedId = editingEvent.getEventId();
                 editingEvent.setTitle(title);
@@ -1053,10 +1062,15 @@ public class EventController {
 
                 clearForm();
                 refreshEventsTable();
-                UiHelper.showSuccessBanner(eventFormBanner,
-                        "Event #" + updatedId + " updated successfully (status: " + status + ").");
-                showAlert(Alert.AlertType.INFORMATION,
-                        "Event #" + updatedId + " updated successfully!\nStatus: " + status);
+                String statusLabel = UiHelper.formatEventStatus(status);
+                String bannerMsg = status == EventStatus.PUBLISHED
+                        ? "Event #" + updatedId + " announced successfully."
+                        : "Event #" + updatedId + " updated successfully (status: " + statusLabel + ").";
+                String alertMsg = status == EventStatus.PUBLISHED
+                        ? "Event #" + updatedId + " announced successfully!\nStatus: " + statusLabel
+                        : "Event #" + updatedId + " updated successfully!\nStatus: " + statusLabel;
+                UiHelper.showSuccessBanner(eventFormBanner, bannerMsg);
+                showAlert(Alert.AlertType.INFORMATION, alertMsg);
             }
         } catch (IllegalArgumentException | IllegalStateException | SecurityException | SQLException ex) {
             UiHelper.showErrorBanner(eventFormBanner, ErrorHandler.toUserMessage(ex, "Saving event"));
@@ -1069,7 +1083,7 @@ public class EventController {
         UiHelper.clearBanner(eventFormBanner);
         formHeadingLabel.setText("Create New Event");
         draftButton.setText("Save as Draft");
-        publishButton.setText("Publish Event");
+        publishButton.setText("Announce Event");
 
         titleField.clear();
         descriptionArea.clear();

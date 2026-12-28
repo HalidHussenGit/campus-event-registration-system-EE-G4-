@@ -72,27 +72,27 @@ public class EventManager {
 
     private void validatePublishRequirements(Event event) throws SQLException {
         if (event.getTitle() == null || event.getTitle().isBlank()) {
-            throw new IllegalStateException("Event title is required before publishing.");
+            throw new IllegalStateException("Event title is required before announcing.");
         }
         if (event.getDescription() == null || event.getDescription().isBlank()) {
-            throw new IllegalStateException("Event description is required before publishing.");
+            throw new IllegalStateException("Event description is required before announcing.");
         }
         if (event.getStartDateTime() == null || event.getEndDateTime() == null
                 || event.getRegistrationDeadline() == null
                 || !event.getEndDateTime().isAfter(event.getStartDateTime())
                 || event.getRegistrationDeadline().isAfter(event.getStartDateTime())) {
-            throw new IllegalStateException("Valid event schedule and registration deadline are required before publishing.");
+            throw new IllegalStateException("Valid event schedule and registration deadline are required before announcing.");
         }
         if (event.getLocationIds() == null || event.getLocationIds().isEmpty()
                 || !locationDAO.allLocationsExistAndActive(event.getLocationIds())) {
-            throw new IllegalStateException("At least one active campus venue is required before publishing.");
+            throw new IllegalStateException("At least one active campus venue is required before announcing.");
         }
         if (event.getCapacity() < 1) {
-            throw new IllegalStateException("Event capacity must be at least 1 before publishing.");
+            throw new IllegalStateException("Event capacity must be at least 1 before announcing.");
         }
         if (eventRequestDAO.isTicketRequiredForApprovedEvent(event.getEventId())
                 && ticketTypeDAO.getTicketTypesByEvent(event.getEventId()).isEmpty()) {
-            throw new IllegalStateException("Create at least one ticket type before publishing this ticketed event.");
+            throw new IllegalStateException("Create at least one ticket type before announcing this ticketed event.");
         }
     }
 
@@ -101,13 +101,13 @@ public class EventManager {
             return;
         }
         if (current == EventStatus.COMPLETED) {
-            throw new IllegalStateException("A COMPLETED event cannot change status.");
+            throw new IllegalStateException("A Completed event cannot change status.");
         }
         if (current == EventStatus.CANCELLED) {
-            throw new IllegalStateException("A CANCELLED event cannot change status.");
+            throw new IllegalStateException("A Cancelled event cannot change status.");
         }
         if (current == EventStatus.DRAFT && target == EventStatus.COMPLETED) {
-            throw new IllegalStateException("A DRAFT event must be published before it can be marked COMPLETED.");
+            throw new IllegalStateException("A Draft event must be announced before it can be marked Completed.");
         }
     }
 
@@ -231,7 +231,7 @@ public class EventManager {
 
         if (excludeEventId == null && event.getEventStatus() == EventStatus.PUBLISHED
                 && event.getEndDateTime().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Cannot publish a new event whose schedule is already in the past.");
+            throw new IllegalArgumentException("Cannot announce a new event whose schedule is already in the past.");
         }
 
         if (event.getEventStatus() != EventStatus.CANCELLED) {

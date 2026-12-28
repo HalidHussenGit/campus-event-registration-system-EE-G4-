@@ -126,7 +126,8 @@ public class ReportsController {
         titleCol.setPrefWidth(170);
 
         TableColumn<EventRegistrationReportRow, String> statusCol = new TableColumn<>("Status");
-        statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue().status()));
+        statusCol.setCellValueFactory(c -> new ReadOnlyStringWrapper(
+                UiHelper.formatEventStatus(c.getValue().status())));
         statusCol.setPrefWidth(95);
 
         TableColumn<EventRegistrationReportRow, String> capCol = new TableColumn<>("Cap");
@@ -207,11 +208,11 @@ public class ReportsController {
             EventSummaryMetrics m = reportManager.getEventSummaryMetrics(organizerId);
             metricsRow.getChildren().setAll(
                     createMetricCard("Total Events", String.valueOf(m.totalEvents()), "All statuses"),
-                    createMetricCard("Published / Upcoming",
+                    createMetricCard("Announced / Upcoming",
                             m.publishedEvents() + " / " + m.upcomingPublishedEvents(), "Live & scheduled"),
                     createMetricCard("Completed", String.valueOf(m.completedEvents()), "Finished events"),
                     createMetricCard("Draft / Cancelled",
-                            m.draftEvents() + " / " + m.cancelledEvents(), "Unpublished or cancelled")
+                            m.draftEvents() + " / " + m.cancelledEvents(), "Not announced or cancelled")
             );
             categoryTable.setItems(FXCollections.observableArrayList(reportManager.getCategoryBreakdown(organizerId)));
             eventReportTable.setItems(FXCollections.observableArrayList(
@@ -265,7 +266,7 @@ public class ReportsController {
                 "Event,Status,Capacity,Confirmed,Waitlisted,Cancelled,Present,Absent,AttendanceRate%,GuestsTotal,GuestsConfirmed,GuestsPresent\n");
         for (EventRegistrationReportRow r : rows) {
             sb.append('"').append(r.eventTitle().replace("\"", "\"\"")).append('"').append(',')
-                    .append(r.status()).append(',')
+                    .append(UiHelper.formatEventStatus(r.status())).append(',')
                     .append(r.capacity()).append(',')
                     .append(r.confirmed()).append(',')
                     .append(r.waitlisted()).append(',')

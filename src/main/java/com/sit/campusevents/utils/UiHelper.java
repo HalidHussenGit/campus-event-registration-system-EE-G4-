@@ -1,6 +1,8 @@
 package com.sit.campusevents.utils;
 
+import com.sit.campusevents.models.EventStatus;
 import javafx.scene.control.Alert;
+import java.util.Locale;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Control;
@@ -225,5 +227,50 @@ public final class UiHelper {
         banner.setText("");
         banner.setVisible(false);
         banner.setManaged(false);
+    }
+
+    /**
+     * Converts an internal {@link EventStatus} into its user-facing display label
+     * (preserving PUBLISHED internally while showing "Announced" to users).
+     */
+    public static String formatEventStatus(EventStatus status) {
+        if (status == null) {
+            return "-";
+        }
+        return switch (status) {
+            case DRAFT -> "Draft";
+            case PUBLISHED -> "Announced";
+            case CANCELLED -> "Cancelled";
+            case COMPLETED -> "Completed";
+        };
+    }
+
+    public static String formatEventStatus(String rawStatus) {
+        if (rawStatus == null || rawStatus.isBlank()) {
+            return "-";
+        }
+        String normalized = rawStatus.trim().toUpperCase(Locale.ROOT);
+        if ("ANNOUNCED".equals(normalized) || "PUBLISHED".equals(normalized)) {
+            return "Announced";
+        }
+        try {
+            return formatEventStatus(EventStatus.valueOf(normalized));
+        } catch (IllegalArgumentException ex) {
+            return rawStatus.trim();
+        }
+    }
+
+    public static EventStatus parseEventStatusFilter(String filterLabel) {
+        if (filterLabel == null || filterLabel.isBlank()) {
+            return null;
+        }
+        String normalized = filterLabel.trim().toUpperCase(Locale.ROOT);
+        if ("ALL".equals(normalized)) {
+            return null;
+        }
+        if ("ANNOUNCED".equals(normalized)) {
+            return EventStatus.PUBLISHED;
+        }
+        return EventStatus.valueOf(normalized);
     }
 }
